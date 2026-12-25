@@ -1,6 +1,6 @@
 {
   "name": "Pitch 3D",
-  "description": "A luxury 3D tabletop flick-football board game with real-time perspective camera, physics, formations, and local 1P vs AI or 2P pass-and-play matches.",
+  "description": "A landscape 3D tabletop football board game featuring classic Rod Foosball and Flick Disc modes, 4-button controls, online multiplayer with Google Sign-In, live chat, and emoji reactions.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

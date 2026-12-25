@@ -37,6 +37,10 @@ service cloud.firestore {
         data.matchesPlayed is int && data.matchesPlayed >= 0 &&
         data.wins is int && data.wins >= 0 &&
         data.goalsScored is int && data.goalsScored >= 0 &&
+        (!('coins' in data) || (data.coins is int && data.coins >= 0 && data.coins <= 100000)) &&
+        (!('unlockedStadiums' in data) || (data.unlockedStadiums is list && data.unlockedStadiums.size() >= 1 && data.unlockedStadiums.size() <= 12)) &&
+        (!('equippedStadiumId' in data) || (data.equippedStadiumId is string && data.equippedStadiumId in ['classic_club', 'sunset_rooftop', 'night_floodlight', 'marble_championship', 'neon_cyber'])) &&
+        (!('stadiumAdProgress' in data) || (data.stadiumAdProgress is map && data.stadiumAdProgress.size() <= 12)) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -105,7 +109,7 @@ service cloud.firestore {
         request.auth.uid == userId &&
         incoming().userId == request.auth.uid &&
         incoming().keys().hasAll(['userId', 'displayName', 'provider', 'avatarColor', 'matchesPlayed', 'wins', 'goalsScored', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly(['userId', 'displayName', 'provider', 'avatarColor', 'matchesPlayed', 'wins', 'goalsScored', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'provider', 'avatarColor', 'matchesPlayed', 'wins', 'goalsScored', 'coins', 'unlockedStadiums', 'equippedStadiumId', 'stadiumAdProgress', 'createdAt', 'updatedAt']) &&
         isValidUserProfile(incoming());
 
       allow update: if isSignedIn() &&
@@ -115,7 +119,7 @@ service cloud.firestore {
         incoming().userId == existing().userId &&
         incoming().provider == existing().provider &&
         incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarColor', 'matchesPlayed', 'wins', 'goalsScored', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarColor', 'matchesPlayed', 'wins', 'goalsScored', 'coins', 'unlockedStadiums', 'equippedStadiumId', 'stadiumAdProgress', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
     }

@@ -100,4 +100,25 @@
     <string name="sound_effects">Table Acoustics</string>
     <string name="haptic_feedback">Tactile Haptics</string>
     <string name="reset_stats">Reset Records</string>
+    <string name="stadiums_title">Stadium Arena</string>
+    <string name="stadiums_nav">Stadiums</string>
+    <string name="coins_label">%1$d Coins</string>
+    <string name="watch_ad_coin">Watch Ad (+1)</string>
+    <string name="watch_ad_loading">Loading Ad…</string>
+    <string name="watch_ad_unavailable">Retry Ad</string>
+    <string name="unlock_with_coins">Unlock • %1$d</string>
+    <string name="unlock_with_ads">Ad %1$d/%2$d</string>
+    <string name="equipped_badge">EQUIPPED</string>
+    <string name="equip_action">Equip</string>
+    <string name="free_badge">FREE</string>
+    <string name="online_win_coin_earned">+1 Coin Earned</string>
+    <string name="offline_coin_hint">Win Online or watch ads to earn coins</string>
+    <string name="stadium_economy_bar">1 Online Win = 1 Coin  •  Watch Rewarded Ads for coins or tier unlocks</string>
+    <string name="test_ads_badge">TEST ADS</string>
+    <string name="how_to_earn_title">Creator Payout Setup</string>
+    <string name="how_to_earn_hint">This build uses official Google AdMob test IDs. Replace them with your live AdMob App &amp; Rewarded Ad Unit IDs, link app-ads.txt, publish to Google Play, and AdMob pays ad revenue monthly through AdSense.</string>
+    <string name="cd_stadiums">Open Stadium Arena</string>
+    <string name="cd_stadium_card">Preview stadium %1$s</string>
+    <string name="cd_payout_info">Monetization and payout info</string>
+    <string name="cd_coin_icon">Coins</string>
 </resources>

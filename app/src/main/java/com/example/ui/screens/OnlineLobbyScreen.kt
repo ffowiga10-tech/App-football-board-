@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
@@ -68,7 +69,8 @@ import com.example.R
 import com.example.data.BoardMode
 import com.example.data.BoardTheme
 import com.example.data.MatchSnapshot
-import com.example.data.toPalette
+import com.example.data.StadiumCatalog
+import com.example.data.StadiumSpec
 import com.example.firebase.OnlineMatchDoc
 import com.example.firebase.OnlineUserProfile
 import com.example.ui.BoardCanvas3D
@@ -94,6 +96,8 @@ fun OnlineLobbyScreen(
     snapshot: MatchSnapshot,
     selectedTheme: BoardTheme,
     selectedBoardMode: BoardMode,
+    equippedStadium: StadiumSpec,
+    coins: Long,
     tiltDeg: Float,
     yawDeg: Float,
     zoom: Float,
@@ -105,6 +109,7 @@ fun OnlineLobbyScreen(
     isBusy: Boolean,
     errorMessage: String?,
     onSelectBoardMode: (BoardMode) -> Unit,
+    onOpenStadiums: () -> Unit,
     onSignInClick: () -> Unit,
     onSignOutClick: () -> Unit,
     onQuickMatch: () -> Unit,
@@ -115,17 +120,17 @@ fun OnlineLobbyScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val palette = selectedTheme.toPalette()
+    val palette = StadiumCatalog.resolvePalette(equippedStadium.id, selectedTheme)
     var joinCode by remember { mutableStateOf("") }
     val backdropPreview = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.img_table_backdrop_1798200633872)
+        painterResource(equippedStadium.backdropResId)
     } else null
 
     BackHandler { onBack() }
 
     Box(modifier = modifier.fillMaxSize().background(ObsidianSlate)) {
         AsyncImage(
-            model = R.drawable.img_table_backdrop_1798200633872,
+            model = equippedStadium.backdropResId,
             contentDescription = null,
             placeholder = backdropPreview,
             error = backdropPreview,
@@ -197,33 +202,68 @@ fun OnlineLobbyScreen(
                     }
                 }
 
-                // Linked account pill + sign-out
-                if (isSignedIn) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Compact coin balance pill (opens Stadiums)
                     Surface(
-                        shape = RoundedCornerShape(22.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = CharcoalPanel.copy(alpha = 0.9f),
-                        modifier = Modifier.border(1.dp, SuccessMint.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(20.dp))
+                            .border(1.dp, BrassGold.copy(alpha = 0.65f), RoundedCornerShape(20.dp))
+                            .clickable(onClick = onOpenStadiums)
+                            .testTag("online_coin_pill")
                     ) {
                         Row(
-                            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = SuccessMint, modifier = Modifier.size(16.dp))
-                            Column {
-                                Text(
-                                    text = userDisplayName?.take(18) ?: "Player",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                                    color = IvoryChalk
-                                )
-                                Text(
-                                    text = stringResource(R.string.account_linked),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                    color = SuccessMint
-                                )
-                            }
-                            IconButton(onClick = onSignOutClick, modifier = Modifier.testTag("sign_out_button")) {
-                                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = stringResource(R.string.sign_out), tint = MutedSage, modifier = Modifier.size(18.dp))
+                            Icon(
+                                imageVector = Icons.Filled.MonetizationOn,
+                                contentDescription = stringResource(R.string.cd_coin_icon),
+                                tint = BrassGold,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "$coins",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold, fontSize = 12.sp),
+                                color = BrassGold
+                            )
+                        }
+                    }
+
+                    // Linked account pill + sign-out
+                    if (isSignedIn) {
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = CharcoalPanel.copy(alpha = 0.9f),
+                            modifier = Modifier.border(1.dp, SuccessMint.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(Icons.Filled.VerifiedUser, contentDescription = null, tint = SuccessMint, modifier = Modifier.size(16.dp))
+                                Column {
+                                    Text(
+                                        text = userDisplayName?.take(18) ?: "Player",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                                        color = IvoryChalk
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.account_linked),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                        color = SuccessMint
+                                    )
+                                }
+                                IconButton(onClick = onSignOutClick, modifier = Modifier.testTag("sign_out_button")) {
+                                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = stringResource(R.string.sign_out), tint = MutedSage, modifier = Modifier.size(18.dp))
+                                }
                             }
                         }
                     }

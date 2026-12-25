@@ -68,6 +68,7 @@ enum class CameraPreset(val label: String, val tiltDeg: Float, val yawDeg: Float
 enum class AppScreen {
     HOME,
     ONLINE_LOBBY,
+    STADIUMS,
     PLAYING
 }
 

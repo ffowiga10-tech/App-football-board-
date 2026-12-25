@@ -17,6 +17,10 @@ data class OnlineUserProfile(
     val matchesPlayed: Long = 0L,
     val wins: Long = 0L,
     val goalsScored: Long = 0L,
+    val coins: Long = 0L,
+    val unlockedStadiums: List<String> = listOf("classic_club"),
+    val equippedStadiumId: String = "classic_club",
+    val stadiumAdProgress: Map<String, Long> = emptyMap(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

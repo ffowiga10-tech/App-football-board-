@@ -4,6 +4,8 @@ import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ads.AdLoadState
+import com.example.ads.RewardedAdManager
 import com.example.audio.TableAudioEngine
 import com.example.data.ActiveBanner
 import com.example.data.AimState
@@ -25,11 +27,12 @@ import com.example.data.MatchPhase
 import com.example.data.MatchSnapshot
 import com.example.data.Pawn
 import com.example.data.PreferencesRepository
+import com.example.data.StadiumCatalog
+import com.example.data.StadiumSpec
 import com.example.data.Team
 import com.example.data.UserPreferences
 import com.example.data.defaultFoosballRods
 import com.example.data.formationPositions
-import com.example.data.toPalette
 import com.example.engine.FoosballPhysics
 import com.example.engine.FootballAi
 import com.example.engine.PhysicsEngine
@@ -48,8 +51,10 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
@@ -68,6 +73,8 @@ class PitchViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repo = PreferencesRepository(application.applicationContext)
     private val onlineRepo = OnlineRepository(application.applicationContext)
+    val adManager = RewardedAdManager(application.applicationContext)
+    val adLoadState: StateFlow<AdLoadState> = adManager.state
     val audio = TableAudioEngine()
 
     private val _screen = MutableStateFlow(AppScreen.HOME)
@@ -122,6 +129,16 @@ class PitchViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _chatDrawerOpen = MutableStateFlow(false)
     val chatDrawerOpen: StateFlow<Boolean> = _chatDrawerOpen.asStateFlow()
+
+    // Coins & custom stadiums state
+    private val _lastMatchEarnedCoin = MutableStateFlow(false)
+    val lastMatchEarnedCoin: StateFlow<Boolean> = _lastMatchEarnedCoin.asStateFlow()
+
+    private val _stadiumMessage = MutableStateFlow<String?>(null)
+    val stadiumMessage: StateFlow<String?> = _stadiumMessage.asStateFlow()
+
+    private val _isStadiumBusy = MutableStateFlow(false)
+    val isStadiumBusy: StateFlow<Boolean> = _isStadiumBusy.asStateFlow()
 
     private val _haptics = MutableSharedFlow<HapticCue>(extraBufferCapacity = 16)
     val haptics: SharedFlow<HapticCue> = _haptics.asSharedFlow()
@@ -200,7 +217,7 @@ class PitchViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         // Smooth camera interpolation
-        if (_screen.value == AppScreen.HOME || _screen.value == AppScreen.ONLINE_LOBBY) {
+        if (_screen.value == AppScreen.HOME || _screen.value == AppScreen.ONLINE_LOBBY || _screen.value == AppScreen.STADIUMS) {
             val targetYaw = sin(simTimeSec * 0.25f) * 20f
             val targetTilt = 38f + sin(simTimeSec * 0.19f) * 5f
             _camYaw.value += (targetYaw - _camYaw.value) * (dt * 3.2f)
@@ -697,7 +714,7 @@ class PitchViewModel(application: Application) : AndroidViewModel(application) {
         audio.playGoalFanfare()
         emitHaptic(HapticCue.GOAL)
 
-        val palette = _config.value.boardTheme.toPalette()
+        val palette = StadiumCatalog.resolvePalette(_onlineProfile.value?.equippedStadiumId, _config.value.boardTheme)
         val teamColor = if (scoringTeam == Team.HOME) palette.homePrimary else palette.awayPrimary
         val confetti = PhysicsEngine.spawnGoalConfetti(goalX, goalY, teamColor)
         val bannerType = if (scoringTeam == Team.HOME) BannerType.GOAL_HOME else BannerType.GOAL_AWAY
@@ -740,7 +757,7 @@ class PitchViewModel(application: Application) : AndroidViewModel(application) {
             else -> null
         }
 
-        val palette = _config.value.boardTheme.toPalette()
+        val palette = StadiumCatalog.resolvePalette(_onlineProfile.value?.equippedStadiumId, _config.value.boardTheme)
         val winColor = when (winner) {
             Team.HOME -> palette.homePrimary
             Team.AWAY -> palette.awayPrimary
@@ -782,6 +799,10 @@ class PitchViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     if (mode == GameMode.ONLINE_HOST && remoteWinnerUid == null) {
                         onlineRepo.finishMatch(match.id, winnerUid)
+                    }
+                    // Strictly 1 Online Win = 1 Coin
+                    if (didWin) {
+                        _lastMatchEarnedCoin.value = true
                     }
                     onlineRepo.recordOnlineStats(won = didWin, goalsScored = myGoals)
                     refreshOnlineProfile()
@@ -924,6 +945,7 @@ class PitchViewModel(application: Application) : AndroidViewModel(application) {
         awaySlideDir = 0
         flickAimRotateDir = 0
         statsRecordedForCurrentMatch = false
+        _lastMatchEarnedCoin.value = false
         matchClockAccum = 0f
         userYawOffset = 0f
         userTiltOffset = 0f
@@ -980,6 +1002,140 @@ class PitchViewModel(application: Application) : AndroidViewModel(application) {
         _screen.value = AppScreen.HOME
     }
 
+    fun openStadiums() {
+        _stadiumMessage.value = null
+        _screen.value = AppScreen.STADIUMS
+        if (Firebase.auth.currentUser != null) {
+            refreshOnlineProfile()
+        }
+        adManager.loadRewardedAd()
+    }
+
+    fun closeStadiums() {
+        _stadiumMessage.value = null
+        _screen.value = AppScreen.HOME
+    }
+
+    fun clearStadiumMessage() {
+        _stadiumMessage.value = null
+    }
+
+    fun showStadiumNotice(message: String) {
+        _stadiumMessage.value = message
+    }
+
+    fun retryLoadAd() {
+        adManager.loadRewardedAd()
+    }
+
+    fun equipStadium(stadiumId: String) {
+        if (stadiumId !in StadiumCatalog.validIds) return
+        if (Firebase.auth.currentUser == null) {
+            if (stadiumId == StadiumCatalog.STARTER_ID) return
+            _stadiumMessage.value = "Sign in with Google to equip unlocked stadiums."
+            return
+        }
+        val currentProfile = _onlineProfile.value
+        val owned = currentProfile?.unlockedStadiums?.ifEmpty { listOf(StadiumCatalog.STARTER_ID) }
+            ?: listOf(StadiumCatalog.STARTER_ID)
+        if (stadiumId != StadiumCatalog.STARTER_ID && stadiumId !in owned) return
+
+        // Optimistic UI update so backdrop & 3D board switch immediately
+        _onlineProfile.update { it?.copy(equippedStadiumId = stadiumId) }
+        emitHaptic(HapticCue.SELECT)
+        val spec = StadiumCatalog.byId(stadiumId)
+        _stadiumMessage.value = "Equipped ${spec.name}!"
+
+        viewModelScope.launch {
+            onlineRepo.equipStadium(stadiumId)
+                .onFailure { err ->
+                    _stadiumMessage.value = err.localizedMessage ?: "Could not equip stadium."
+                    refreshOnlineProfile()
+                }
+        }
+    }
+
+    fun unlockStadiumWithCoins(spec: StadiumSpec) {
+        if (_isStadiumBusy.value) return
+        if (Firebase.auth.currentUser == null) {
+            _stadiumMessage.value = "Sign in with Google to earn coins and unlock stadiums."
+            return
+        }
+        val profile = _onlineProfile.value
+        if (profile != null && profile.coins < spec.coinCost.toLong()) {
+            val need = spec.coinCost - profile.coins
+            _stadiumMessage.value = "Need $need more coin(s). Win Online or watch an ad!"
+            return
+        }
+        _isStadiumBusy.value = true
+        viewModelScope.launch {
+            onlineRepo.ensureUserProfile()
+            onlineRepo.unlockStadiumWithCoins(spec.id, spec.coinCost)
+                .onSuccess { updated ->
+                    _onlineProfile.value = updated
+                    audio.playGoalFanfare()
+                    emitHaptic(HapticCue.GOAL)
+                    _stadiumMessage.value = "Unlocked & equipped ${spec.name}!"
+                }
+                .onFailure { err ->
+                    _stadiumMessage.value = err.localizedMessage ?: "Could not unlock stadium."
+                }
+            _isStadiumBusy.value = false
+        }
+    }
+
+    fun onAdEarnedCoin() {
+        if (Firebase.auth.currentUser == null) {
+            _stadiumMessage.value = "Sign in with Google to save earned coins."
+            return
+        }
+        _isStadiumBusy.value = true
+        viewModelScope.launch {
+            onlineRepo.ensureUserProfile()
+            onlineRepo.grantAdCoin()
+                .onSuccess {
+                    audio.playBallKick(0.8f)
+                    emitHaptic(HapticCue.SELECT)
+                    refreshOnlineProfile()
+                    _stadiumMessage.value = "Earned +1 Coin!"
+                }
+                .onFailure { err ->
+                    _stadiumMessage.value = err.localizedMessage ?: "Could not credit coin."
+                }
+            _isStadiumBusy.value = false
+        }
+    }
+
+    fun onAdEarnedForStadium(spec: StadiumSpec) {
+        val required = spec.adUnlocksRequired ?: return
+        if (Firebase.auth.currentUser == null) {
+            _stadiumMessage.value = "Sign in with Google to save ad unlock progress."
+            return
+        }
+        _isStadiumBusy.value = true
+        viewModelScope.launch {
+            onlineRepo.ensureUserProfile()
+            onlineRepo.recordStadiumAdWatch(spec.id, required)
+                .onSuccess { (updated, unlockedNow) ->
+                    _onlineProfile.value = updated
+                    if (unlockedNow) {
+                        audio.playGoalFanfare()
+                        emitHaptic(HapticCue.GOAL)
+                        _stadiumMessage.value = "Unlocked & equipped ${spec.name}!"
+                    } else {
+                        val done = updated.stadiumAdProgress[spec.id] ?: 0L
+                        audio.playBallKick(0.75f)
+                        emitHaptic(HapticCue.SELECT)
+                        _stadiumMessage.value = "${spec.name}: $done/$required ads watched!"
+                    }
+                }
+                .onFailure { err ->
+                    _stadiumMessage.value = err.localizedMessage ?: "Could not record ad progress."
+                }
+            _isStadiumBusy.value = false
+        }
+    }
+
     fun refreshOnlineProfile() {
         if (Firebase.auth.currentUser == null) return
         viewModelScope.launch {
@@ -1001,6 +1157,7 @@ class PitchViewModel(application: Application) : AndroidViewModel(application) {
         _onlineMessages.value = emptyList()
         _unreadChatCount.value = 0
         _chatDrawerOpen.value = false
+        _lastMatchEarnedCoin.value = false
         if (_screen.value == AppScreen.PLAYING &&
             (_config.value.mode == GameMode.ONLINE_HOST || _config.value.mode == GameMode.ONLINE_GUEST)
         ) {
@@ -1072,27 +1229,32 @@ class PitchViewModel(application: Application) : AndroidViewModel(application) {
         _unreadChatCount.value = 0
 
         onlineMatchJob = viewModelScope.launch {
-            onlineRepo.observeMatch(match.id).collect { updated ->
-                if (updated == null) {
-                    _onlineMatch.value = null
-                    return@collect
+            onlineRepo.observeMatch(match.id)
+                .catch { e ->
+                    Log.w("PitchVM", "Match stream interrupted: ${e.message}")
+                    _onlineError.value = "Connection interrupted. Please check your network and try again."
                 }
-                val prevStatus = _onlineMatch.value?.status
-                _onlineMatch.value = updated
-
-                if (updated.status == "active" && prevStatus != "active") {
-                    launchActiveOnlineGame(updated)
-                } else if (updated.status == "active" && _screen.value == AppScreen.PLAYING) {
-                    // Sync flick turns if in Flick Disc mode
-                    val sync = updated.flickSync
-                    if (_config.value.boardMode == BoardMode.FLICK && sync != null && sync != lastAppliedFlickSync) {
-                        lastAppliedFlickSync = sync
-                        applyFlickSyncString(sync)
+                .collect { updated ->
+                    if (updated == null) {
+                        _onlineMatch.value = null
+                        return@collect
                     }
-                } else if (updated.status == "finished" && _screen.value == AppScreen.PLAYING && _snapshot.value.phase != MatchPhase.FULL_TIME) {
-                    finishMatch(updated.homeScore.toInt(), updated.awayScore.toInt(), updated.winnerUid)
+                    val prevStatus = _onlineMatch.value?.status
+                    _onlineMatch.value = updated
+
+                    if (updated.status == "active" && prevStatus != "active") {
+                        launchActiveOnlineGame(updated)
+                    } else if (updated.status == "active" && _screen.value == AppScreen.PLAYING) {
+                        // Sync flick turns if in Flick Disc mode
+                        val sync = updated.flickSync
+                        if (_config.value.boardMode == BoardMode.FLICK && sync != null && sync != lastAppliedFlickSync) {
+                            lastAppliedFlickSync = sync
+                            applyFlickSyncString(sync)
+                        }
+                    } else if (updated.status == "finished" && _screen.value == AppScreen.PLAYING && _snapshot.value.phase != MatchPhase.FULL_TIME) {
+                        finishMatch(updated.homeScore.toInt(), updated.awayScore.toInt(), updated.winnerUid)
+                    }
                 }
-            }
         }
 
         if (match.status == "active") {
@@ -1110,6 +1272,7 @@ class PitchViewModel(application: Application) : AndroidViewModel(application) {
         awaySlideDir = 0
         flickAimRotateDir = 0
         statsRecordedForCurrentMatch = false
+        _lastMatchEarnedCoin.value = false
         userYawOffset = 0f
         userTiltOffset = 0f
         lastHostPushTimeSec = 0f
@@ -1144,25 +1307,33 @@ class PitchViewModel(application: Application) : AndroidViewModel(application) {
         // Attach live chat & emoji reaction listeners
         onlineMessagesJob?.cancel()
         onlineMessagesJob = viewModelScope.launch {
-            onlineRepo.observeMessages(match.id).collect { msgs ->
-                if (!_chatDrawerOpen.value && msgs.size > lastObservedMsgCount) {
-                    _unreadChatCount.update { it + (msgs.size - lastObservedMsgCount) }
+            onlineRepo.observeMessages(match.id)
+                .catch { e ->
+                    Log.w("PitchVM", "Chat stream interrupted: ${e.message}")
                 }
-                lastObservedMsgCount = msgs.size
-                _onlineMessages.value = msgs
-            }
+                .collect { msgs ->
+                    if (!_chatDrawerOpen.value && msgs.size > lastObservedMsgCount) {
+                        _unreadChatCount.update { it + (msgs.size - lastObservedMsgCount) }
+                    }
+                    lastObservedMsgCount = msgs.size
+                    _onlineMessages.value = msgs
+                }
         }
 
         onlineReactionsJob?.cancel()
         onlineReactionsJob = viewModelScope.launch {
-            onlineRepo.observeReactions(match.id).collect { reactions ->
-                reactions.forEach { rx ->
-                    if (rx.id.isNotEmpty() && seenReactionIds.add(rx.id)) {
-                        val team = if (rx.team == Team.AWAY.name) Team.AWAY else Team.HOME
-                        spawnFloatingEmoji(rx.emoji, team)
+            onlineRepo.observeReactions(match.id)
+                .catch { e ->
+                    Log.w("PitchVM", "Reaction stream interrupted: ${e.message}")
+                }
+                .collect { reactions ->
+                    reactions.forEach { rx ->
+                        if (rx.id.isNotEmpty() && seenReactionIds.add(rx.id)) {
+                            val team = if (rx.team == Team.AWAY.name) Team.AWAY else Team.HOME
+                            spawnFloatingEmoji(rx.emoji, team)
+                        }
                     }
                 }
-            }
         }
     }
 
@@ -1240,9 +1411,9 @@ class PitchViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun buildFlickSyncString(snap: MatchSnapshot): String {
         val pawnsStr = snap.pawns.joinToString(",") {
-            "${it.id}:${"%.2f".format(it.x)}:${"%.2f".format(it.y)}"
+            "${it.id}:${String.format(Locale.US, "%.2f", it.x)}:${String.format(Locale.US, "%.2f", it.y)}"
         }
-        return "${snap.activeTeam.ordinal};${snap.turnCount};${"%.2f".format(snap.ball.x)};${"%.2f".format(snap.ball.y)};$pawnsStr".take(380)
+        return "${snap.activeTeam.ordinal};${snap.turnCount};${String.format(Locale.US, "%.2f", snap.ball.x)};${String.format(Locale.US, "%.2f", snap.ball.y)};$pawnsStr".take(380)
     }
 
     private fun applyFlickSyncString(raw: String) {

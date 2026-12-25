@@ -1,5 +1,8 @@
 package com.example
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -19,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.AppScreen
 import com.example.data.GameMode
+import com.example.data.StadiumCatalog
 import com.example.firebase.attemptAutoSignIn
 import com.example.firebase.authStateFlow
 import com.example.firebase.onGoogleSignInClicked
@@ -31,6 +35,7 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MatchSetupSheet
 import com.example.ui.screens.OnlineLobbyScreen
 import com.example.ui.screens.SettingsDialog
+import com.example.ui.screens.StadiumsScreen
 import com.example.ui.theme.Pitch3DTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -64,6 +69,15 @@ class MainActivity : ComponentActivity() {
                 val onlineError by vm.onlineError.collectAsStateWithLifecycle()
                 val unreadChatCount by vm.unreadChatCount.collectAsStateWithLifecycle()
                 val chatDrawerOpen by vm.chatDrawerOpen.collectAsStateWithLifecycle()
+                val adLoadState by vm.adLoadState.collectAsStateWithLifecycle()
+                val lastMatchEarnedCoin by vm.lastMatchEarnedCoin.collectAsStateWithLifecycle()
+                val stadiumMessage by vm.stadiumMessage.collectAsStateWithLifecycle()
+                val isStadiumBusy by vm.isStadiumBusy.collectAsStateWithLifecycle()
+
+                val equippedStadium = remember(onlineProfile?.equippedStadiumId) {
+                    StadiumCatalog.byId(onlineProfile?.equippedStadiumId)
+                }
+                val coinBalance = onlineProfile?.coins ?: 0L
 
                 val currentUser by remember { Firebase.auth.authStateFlow() }
                     .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
@@ -75,8 +89,9 @@ class MainActivity : ComponentActivity() {
 
                 val haptics = LocalHapticFeedback.current
 
-                // Restore Google session silently on startup if already authorized
+                // Restore Google session silently on startup and preload AdMob rewarded ad
                 LaunchedEffect(Unit) {
+                    vm.adManager.initializeAndPreload()
                     attemptAutoSignIn(
                         context = context,
                         credentialManager = credentialManager,
@@ -118,6 +133,8 @@ class MainActivity : ComponentActivity() {
                             snapshot = snapshot,
                             selectedTheme = prefs.boardTheme,
                             selectedBoardMode = prefs.boardMode,
+                            equippedStadium = equippedStadium,
+                            coins = coinBalance,
                             isSignedIn = currentUser != null,
                             userDisplayName = currentUser?.displayName,
                             tiltDeg = camTilt,
@@ -128,8 +145,71 @@ class MainActivity : ComponentActivity() {
                             onSelectBoardMode = { vm.setBoardMode(it) },
                             onPlayClick = { mode -> pendingSetupMode = mode },
                             onOpenOnlineLobby = { vm.openOnlineLobby() },
+                            onOpenStadiums = { vm.openStadiums() },
                             onOpenStats = { showStatsDialog = true },
                             onOpenSettings = { showSettingsDialog = true }
+                        )
+                    }
+
+                    AppScreen.STADIUMS -> {
+                        StadiumsScreen(
+                            snapshot = snapshot,
+                            selectedTheme = prefs.boardTheme,
+                            tiltDeg = camTilt,
+                            yawDeg = camYaw,
+                            zoom = camZoom,
+                            pulsePhase = pulsePhase,
+                            isSignedIn = currentUser != null,
+                            profile = onlineProfile,
+                            adLoadState = adLoadState,
+                            isUsingTestAds = vm.adManager.isUsingTestAds,
+                            isBusy = isStadiumBusy,
+                            statusMessage = stadiumMessage,
+                            onEquip = { spec -> vm.equipStadium(spec.id) },
+                            onUnlockWithCoins = { spec -> vm.unlockStadiumWithCoins(spec) },
+                            onWatchAdForCoin = {
+                                val act = context.findActivity()
+                                if (act == null) {
+                                    vm.showStadiumNotice("Unable to open ad screen.")
+                                } else {
+                                    vm.adManager.showRewardedAd(
+                                        activity = act,
+                                        onRewardEarned = { vm.onAdEarnedCoin() },
+                                        onDismissedWithoutReward = {
+                                            vm.showStadiumNotice("Finish the video to earn +1 Coin.")
+                                        },
+                                        onUnavailable = { msg -> vm.showStadiumNotice(msg) }
+                                    )
+                                }
+                            },
+                            onWatchAdForStadium = { spec ->
+                                val act = context.findActivity()
+                                if (act == null) {
+                                    vm.showStadiumNotice("Unable to open ad screen.")
+                                } else {
+                                    vm.adManager.showRewardedAd(
+                                        activity = act,
+                                        onRewardEarned = { vm.onAdEarnedForStadium(spec) },
+                                        onDismissedWithoutReward = {
+                                            vm.showStadiumNotice("Finish the video to count toward ${spec.name}.")
+                                        },
+                                        onUnavailable = { msg -> vm.showStadiumNotice(msg) }
+                                    )
+                                }
+                            },
+                            onRetryLoadAd = { vm.retryLoadAd() },
+                            onSignInClick = {
+                                authError = null
+                                onGoogleSignInClicked(
+                                    context = context,
+                                    credentialManager = credentialManager,
+                                    onAuthSuccess = { vm.onUserSignedIn() },
+                                    onAuthError = { vm.showStadiumNotice(it) },
+                                    scope = scope
+                                )
+                            },
+                            onClearMessage = { vm.clearStadiumMessage() },
+                            onBack = { vm.closeStadiums() }
                         )
                     }
 
@@ -138,6 +218,8 @@ class MainActivity : ComponentActivity() {
                             snapshot = snapshot,
                             selectedTheme = prefs.boardTheme,
                             selectedBoardMode = prefs.boardMode,
+                            equippedStadium = equippedStadium,
+                            coins = coinBalance,
                             tiltDeg = camTilt,
                             yawDeg = camYaw,
                             zoom = camZoom,
@@ -149,6 +231,7 @@ class MainActivity : ComponentActivity() {
                             isBusy = isOnlineBusy,
                             errorMessage = authError ?: onlineError,
                             onSelectBoardMode = { vm.setBoardMode(it) },
+                            onOpenStadiums = { vm.openStadiums() },
                             onSignInClick = {
                                 authError = null
                                 onGoogleSignInClicked(
@@ -183,6 +266,8 @@ class MainActivity : ComponentActivity() {
                         GameScreen(
                             snapshot = snapshot,
                             config = config,
+                            equippedStadium = equippedStadium,
+                            earnedCoinThisMatch = lastMatchEarnedCoin,
                             localTeam = vm.localTeam(),
                             selectedCamera = prefs.cameraPreset,
                             tiltDeg = camTilt,
@@ -245,4 +330,10 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

@@ -19,6 +19,15 @@ android {
     versionCode = 1
     versionName = "1.0"
 
+    // Official Google AdMob TEST IDs — replace with your live AdMob IDs before publishing.
+    // Can also be overridden via Gradle properties: -PADMOB_APP_ID=... -PADMOB_REWARDED_AD_UNIT_ID=...
+    val admobAppId = (project.findProperty("ADMOB_APP_ID") as? String)
+      ?: "ca-app-pub-3940256099942544~3347511713"
+    val admobRewardedId = (project.findProperty("ADMOB_REWARDED_AD_UNIT_ID") as? String)
+      ?: "ca-app-pub-3940256099942544/5224354917"
+    manifestPlaceholders["ADMOB_APP_ID"] = admobAppId
+    buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", "\"$admobRewardedId\"")
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
@@ -114,6 +123,7 @@ dependencies {
   implementation(libs.androidx.credentials)
   implementation(libs.androidx.credentials.play.services)
   implementation(libs.googleid)
+  implementation(libs.play.services.ads)
   // implementation(libs.firebase.appcheck.recaptcha)
   // implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)

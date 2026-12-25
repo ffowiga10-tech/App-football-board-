@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.Button
@@ -59,8 +60,9 @@ import com.example.data.GameMode
 import com.example.data.MatchConfig
 import com.example.data.MatchPhase
 import com.example.data.MatchSnapshot
+import com.example.data.StadiumCatalog
+import com.example.data.StadiumSpec
 import com.example.data.Team
-import com.example.data.toPalette
 import com.example.engine.Camera3D
 import com.example.firebase.ChatMessageDoc
 import com.example.ui.BoardCanvas3D
@@ -85,6 +87,8 @@ import com.example.ui.theme.OnBrassGold
 fun GameScreen(
     snapshot: MatchSnapshot,
     config: MatchConfig,
+    equippedStadium: StadiumSpec,
+    earnedCoinThisMatch: Boolean,
     localTeam: Team,
     selectedCamera: CameraPreset,
     tiltDeg: Float,
@@ -114,13 +118,13 @@ fun GameScreen(
     onReturnHome: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val palette = config.boardTheme.toPalette()
+    val palette = StadiumCatalog.resolvePalette(equippedStadium.id, config.boardTheme)
     val isOnline = config.mode == GameMode.ONLINE_HOST || config.mode == GameMode.ONLINE_GUEST
     var latestCamera by remember { mutableStateOf<Camera3D?>(null) }
     var isAimingGesture by remember { mutableStateOf(false) }
 
     val backdropPreview = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.img_table_backdrop_1798200633872)
+        painterResource(equippedStadium.backdropResId)
     } else null
 
     BackHandler {
@@ -150,7 +154,7 @@ fun GameScreen(
 
     Box(modifier = modifier.fillMaxSize().background(ObsidianSlate)) {
         AsyncImage(
-            model = R.drawable.img_table_backdrop_1798200633872,
+            model = equippedStadium.backdropResId,
             contentDescription = null,
             placeholder = backdropPreview,
             error = backdropPreview,
@@ -320,6 +324,7 @@ fun GameScreen(
                 snapshot = snapshot,
                 config = config,
                 localTeam = localTeam,
+                earnedCoinThisMatch = earnedCoinThisMatch,
                 onRematch = onRematch,
                 onHome = onReturnHome
             )
@@ -402,6 +407,7 @@ private fun FullTimeOverlay(
     snapshot: MatchSnapshot,
     config: MatchConfig,
     localTeam: Team,
+    earnedCoinThisMatch: Boolean,
     onRematch: () -> Unit,
     onHome: () -> Unit
 ) {
@@ -409,6 +415,7 @@ private fun FullTimeOverlay(
         painterResource(R.drawable.img_soccer_trophy_1798200649370)
     } else null
 
+    val isOnline = config.mode == GameMode.ONLINE_HOST || config.mode == GameMode.ONLINE_GUEST
     val headline = when {
         snapshot.winner == null -> stringResource(R.string.fulltime_draw)
         config.mode == GameMode.PASS_AND_PLAY && snapshot.winner == Team.HOME -> "Home Wins!"
@@ -453,6 +460,39 @@ private fun FullTimeOverlay(
                         style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = 1.5.sp),
                         color = BrassGold
                     )
+                    if (earnedCoinThisMatch) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = BrassGold.copy(alpha = 0.2f),
+                            modifier = Modifier
+                                .border(1.dp, BrassGold, RoundedCornerShape(12.dp))
+                                .testTag("online_win_coin_badge")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.MonetizationOn,
+                                    contentDescription = stringResource(R.string.cd_coin_icon),
+                                    tint = BrassGold,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.online_win_coin_earned),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = BrassGold
+                                )
+                            }
+                        }
+                    } else if (!isOnline && snapshot.winner != null) {
+                        Text(
+                            text = stringResource(R.string.offline_coin_hint),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = MutedSage
+                        )
+                    }
                 }
 
                 // Right: Scoreboard + Buttons

@@ -22,11 +22,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material.icons.filled.Stadium
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -57,6 +59,8 @@ import com.example.data.BoardMode
 import com.example.data.BoardTheme
 import com.example.data.GameMode
 import com.example.data.MatchSnapshot
+import com.example.data.StadiumCatalog
+import com.example.data.StadiumSpec
 import com.example.data.Team
 import com.example.data.toPalette
 import com.example.ui.BoardCanvas3D
@@ -74,6 +78,8 @@ fun HomeScreen(
     snapshot: MatchSnapshot,
     selectedTheme: BoardTheme,
     selectedBoardMode: BoardMode,
+    equippedStadium: StadiumSpec,
+    coins: Long,
     isSignedIn: Boolean,
     userDisplayName: String?,
     tiltDeg: Float,
@@ -84,18 +90,19 @@ fun HomeScreen(
     onSelectBoardMode: (BoardMode) -> Unit,
     onPlayClick: (GameMode) -> Unit,
     onOpenOnlineLobby: () -> Unit,
+    onOpenStadiums: () -> Unit,
     onOpenStats: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val palette = selectedTheme.toPalette()
+    val palette = StadiumCatalog.resolvePalette(equippedStadium.id, selectedTheme)
     val backdropPreview = if (LocalInspectionMode.current) {
-        painterResource(R.drawable.img_table_backdrop_1798200633872)
+        painterResource(equippedStadium.backdropResId)
     } else null
 
     Box(modifier = modifier.fillMaxSize().background(ObsidianSlate)) {
         AsyncImage(
-            model = R.drawable.img_table_backdrop_1798200633872,
+            model = equippedStadium.backdropResId,
             contentDescription = stringResource(R.string.cd_backdrop),
             placeholder = backdropPreview,
             error = backdropPreview,
@@ -188,6 +195,47 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    // Coin balance + Stadiums gallery pill
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = CharcoalPanel.copy(alpha = 0.88f),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(20.dp))
+                            .border(1.dp, BrassGold.copy(alpha = 0.65f), RoundedCornerShape(20.dp))
+                            .clickable(onClick = onOpenStadiums)
+                            .testTag("open_stadiums_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MonetizationOn,
+                                contentDescription = stringResource(R.string.cd_coin_icon),
+                                tint = BrassGold,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "$coins",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = BrassGold
+                            )
+                            Icon(
+                                imageVector = Icons.Filled.Stadium,
+                                contentDescription = stringResource(R.string.cd_stadiums),
+                                tint = IvoryChalk,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.stadiums_nav),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = IvoryChalk
+                            )
+                        }
+                    }
+
                     // Linked Google account pill (opens Online Arena)
                     Surface(
                         shape = RoundedCornerShape(20.dp),
@@ -281,50 +329,81 @@ fun HomeScreen(
                         }
                     }
 
-                    // Table Finish Swatch Selector
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = CharcoalPanel.copy(alpha = 0.88f)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .border(1.dp, HairlineBorder, RoundedCornerShape(20.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    // Table Finish Swatch Selector (Classic Club) or Custom Stadium indicator
+                    if (equippedStadium.id == StadiumCatalog.STARTER_ID) {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = CharcoalPanel.copy(alpha = 0.88f)
                         ) {
-                            BoardTheme.entries.forEach { theme ->
-                                val active = theme == selectedTheme
-                                val swatch = theme.toPalette().frameTop
-                                Row(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(if (active) BrassGold.copy(alpha = 0.22f) else Color.Transparent)
-                                        .border(
-                                            width = if (active) 1.dp else 0.dp,
-                                            color = if (active) BrassGold else Color.Transparent,
-                                            shape = RoundedCornerShape(16.dp)
-                                        )
-                                        .clickable { onSelectTheme(theme) }
-                                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                                        .testTag("home_theme_${theme.name.lowercase()}"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Box(
+                            Row(
+                                modifier = Modifier
+                                    .border(1.dp, HairlineBorder, RoundedCornerShape(20.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                BoardTheme.entries.forEach { theme ->
+                                    val active = theme == selectedTheme
+                                    val swatch = theme.toPalette().frameTop
+                                    Row(
                                         modifier = Modifier
-                                            .size(10.dp)
-                                            .clip(CircleShape)
-                                            .background(swatch)
-                                            .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
-                                    )
-                                    Text(
-                                        text = theme.label,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = if (active) IvoryChalk else MutedSage
-                                    )
+                                            .minimumInteractiveComponentSize()
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(if (active) BrassGold.copy(alpha = 0.22f) else Color.Transparent)
+                                            .border(
+                                                width = if (active) 1.dp else 0.dp,
+                                                color = if (active) BrassGold else Color.Transparent,
+                                                shape = RoundedCornerShape(16.dp)
+                                            )
+                                            .clickable { onSelectTheme(theme) }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                                            .testTag("home_theme_${theme.name.lowercase()}"),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(swatch)
+                                                .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+                                        )
+                                        Text(
+                                            text = theme.label,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = if (active) IvoryChalk else MutedSage
+                                        )
+                                    }
                                 }
+                            }
+                        }
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = CharcoalPanel.copy(alpha = 0.88f),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(20.dp))
+                                .border(1.dp, equippedStadium.previewAccent.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
+                                .clickable(onClick = onOpenStadiums)
+                                .testTag("home_active_stadium_pill")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Stadium,
+                                    contentDescription = null,
+                                    tint = equippedStadium.previewAccent,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = equippedStadium.name,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = IvoryChalk
+                                )
                             }
                         }
                     }
