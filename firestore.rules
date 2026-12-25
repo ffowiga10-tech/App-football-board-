@@ -1,0 +1,270 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Hardened Helpers ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // ---- Entity Validation Blueprints ----
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+        data.provider == 'google' &&
+        data.avatarColor is string && data.avatarColor.size() >= 4 && data.avatarColor.size() <= 12 &&
+        data.matchesPlayed is int && data.matchesPlayed >= 0 &&
+        data.wins is int && data.wins >= 0 &&
+        data.goalsScored is int && data.goalsScored >= 0 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMatch(data) {
+      return data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 8 &&
+        data.roomCode.matches('^[A-Z0-9]+$') &&
+        data.boardMode in ['foosball', 'flick'] &&
+        data.status in ['waiting', 'active', 'finished'] &&
+        data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+        data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 40 &&
+        (!('guestUid' in data) || (data.guestUid is string && data.guestUid.size() >= 1 && data.guestUid.size() <= 128)) &&
+        (!('guestName' in data) || (data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 40)) &&
+        (!('winnerUid' in data) || (data.winnerUid is string && data.winnerUid.size() >= 1 && data.winnerUid.size() <= 128)) &&
+        (!('flickSync' in data) || (data.flickSync is string && data.flickSync.size() <= 400)) &&
+        data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 2 &&
+        data.memberUids[0] is string &&
+        data.targetGoals is int && data.targetGoals >= 1 && data.targetGoals <= 15 &&
+        data.homeScore is int && data.homeScore >= 0 && data.homeScore <= 30 &&
+        data.awayScore is int && data.awayScore >= 0 && data.awayScore <= 30 &&
+        data.ballX is number && data.ballX >= -5 && data.ballX <= 5 &&
+        data.ballY is number && data.ballY >= -5 && data.ballY <= 5 &&
+        data.ballZ is number && data.ballZ >= -1 && data.ballZ <= 5 &&
+        data.ballVx is number && data.ballVx >= -20 && data.ballVx <= 20 &&
+        data.ballVy is number && data.ballVy >= -20 && data.ballVy <= 20 &&
+        data.homeRodOffsets is list && data.homeRodOffsets.size() == 4 &&
+        data.homeRodOffsets[0] is number &&
+        data.homeRodKick is list && data.homeRodKick.size() == 4 &&
+        data.homeRodKick[0] is number &&
+        data.awayRodOffsets is list && data.awayRodOffsets.size() == 4 &&
+        data.awayRodOffsets[0] is number &&
+        data.awayRodKick is list && data.awayRodKick.size() == 4 &&
+        data.awayRodKick[0] is number &&
+        data.guestSlideDir is int && data.guestSlideDir >= -1 && data.guestSlideDir <= 1 &&
+        data.guestActiveRod is int && data.guestActiveRod >= 0 && data.guestActiveRod <= 3 &&
+        data.guestKickSeq is int && data.guestKickSeq >= 0 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMessage(data) {
+      return data.memberUids is list && data.memberUids.size() == 2 &&
+        data.memberUids[0] is string && data.memberUids[1] is string &&
+        data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 160 &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidReaction(data) {
+      return data.memberUids is list && data.memberUids.size() == 2 &&
+        data.memberUids[0] is string && data.memberUids[1] is string &&
+        data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+        data.team in ['HOME', 'AWAY'] &&
+        data.emoji in ['⚽', '🔥', '😂', '👏', '😮', '🏆'] &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    // ---- Users (Private Owner Isolation) ----
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'provider', 'avatarColor', 'matchesPlayed', 'wins', 'goalsScored', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'provider', 'avatarColor', 'matchesPlayed', 'wins', 'goalsScored', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        request.auth.uid == userId &&
+        incoming().userId == existing().userId &&
+        incoming().provider == existing().provider &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'avatarColor', 'matchesPlayed', 'wins', 'goalsScored', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // ---- Online Match Rooms ----
+    match /matches/{matchId} {
+      allow get: if isSignedIn() &&
+        isValidId(matchId) &&
+        (existing().status == 'waiting' || request.auth.uid in existing().memberUids);
+
+      allow list: if isSignedIn() &&
+        (resource.data.status == 'waiting' || request.auth.uid in resource.data.memberUids);
+
+      allow create: if isSignedIn() &&
+        isValidId(matchId) &&
+        isValidMatch(incoming()) &&
+        incoming().hostUid == request.auth.uid &&
+        incoming().status == 'waiting' &&
+        !('guestUid' in incoming()) &&
+        !('winnerUid' in incoming()) &&
+        incoming().memberUids.size() == 1 &&
+        incoming().memberUids[0] == request.auth.uid &&
+        incoming().homeScore == 0 &&
+        incoming().awayScore == 0 &&
+        incoming().keys().hasAll([
+          'roomCode', 'boardMode', 'status', 'hostUid', 'hostName', 'memberUids',
+          'targetGoals', 'homeScore', 'awayScore',
+          'ballX', 'ballY', 'ballZ', 'ballVx', 'ballVy',
+          'homeRodOffsets', 'homeRodKick', 'awayRodOffsets', 'awayRodKick',
+          'guestSlideDir', 'guestActiveRod', 'guestKickSeq',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'roomCode', 'boardMode', 'status', 'hostUid', 'hostName', 'guestUid', 'guestName', 'memberUids',
+          'targetGoals', 'homeScore', 'awayScore', 'winnerUid',
+          'ballX', 'ballY', 'ballZ', 'ballVx', 'ballVy',
+          'homeRodOffsets', 'homeRodKick', 'awayRodOffsets', 'awayRodKick',
+          'guestSlideDir', 'guestActiveRod', 'guestKickSeq', 'flickSync',
+          'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if isSignedIn() &&
+        isValidId(matchId) &&
+        isValidMatch(incoming()) &&
+        existing().status != 'finished' &&
+        incoming().hostUid == existing().hostUid &&
+        incoming().roomCode == existing().roomCode &&
+        incoming().boardMode == existing().boardMode &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Action 1: Guest joins a waiting room
+          (
+            existing().status == 'waiting' &&
+            !('guestUid' in existing()) &&
+            request.auth.uid != existing().hostUid &&
+            incoming().status == 'active' &&
+            incoming().guestUid == request.auth.uid &&
+            incoming().memberUids.size() == 2 &&
+            incoming().memberUids[0] == existing().hostUid &&
+            incoming().memberUids[1] == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['guestUid', 'guestName', 'memberUids', 'status', 'updatedAt'])
+          ) ||
+          // Action 2: Host syncs authoritative physics, scores & completion
+          (
+            existing().status == 'active' &&
+            request.auth.uid == existing().hostUid &&
+            incoming().memberUids == existing().memberUids &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'ballX', 'ballY', 'ballZ', 'ballVx', 'ballVy',
+              'homeRodOffsets', 'homeRodKick', 'awayRodOffsets', 'awayRodKick',
+              'homeScore', 'awayScore', 'status', 'winnerUid', 'flickSync', 'updatedAt'
+            ])
+          ) ||
+          // Action 3: Guest sends 4-button rod controls or flick turn sync
+          (
+            existing().status == 'active' &&
+            'guestUid' in existing() &&
+            request.auth.uid == existing().guestUid &&
+            incoming().guestUid == existing().guestUid &&
+            incoming().memberUids == existing().memberUids &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'guestSlideDir', 'guestActiveRod', 'guestKickSeq',
+              'awayRodOffsets', 'awayRodKick', 'flickSync', 'updatedAt'
+            ])
+          ) ||
+          // Action 4: Either participant forfeits / concludes an active match
+          (
+            existing().status == 'active' &&
+            request.auth.uid in existing().memberUids &&
+            incoming().status == 'finished' &&
+            incoming().memberUids == existing().memberUids &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'winnerUid', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn() &&
+        isValidId(matchId) &&
+        request.auth.uid == existing().hostUid &&
+        existing().status == 'waiting';
+
+      // ---- In-Game Live Chat Messages ----
+      match /messages/{messageId} {
+        allow get: if isSignedIn() &&
+          isValidId(matchId) &&
+          isValidId(messageId) &&
+          request.auth.uid in existing().memberUids;
+
+        allow list: if isSignedIn() &&
+          request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(matchId) &&
+          isValidId(messageId) &&
+          isValidMessage(incoming()) &&
+          incoming().senderUid == request.auth.uid &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['memberUids', 'senderUid', 'senderName', 'text', 'createdAt']) &&
+          incoming().keys().hasOnly(['memberUids', 'senderUid', 'senderName', 'text', 'createdAt']) &&
+          exists(/databases/$(database)/documents/matches/$(matchId)) &&
+          request.auth.uid in get(/databases/$(database)/documents/matches/$(matchId)).data.memberUids &&
+          incoming().memberUids == get(/databases/$(database)/documents/matches/$(matchId)).data.memberUids;
+
+        allow update, delete: if false;
+      }
+
+      // ---- Floating Emoji Reactions ----
+      match /reactions/{reactionId} {
+        allow get: if isSignedIn() &&
+          isValidId(matchId) &&
+          isValidId(reactionId) &&
+          request.auth.uid in existing().memberUids;
+
+        allow list: if isSignedIn() &&
+          request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(matchId) &&
+          isValidId(reactionId) &&
+          isValidReaction(incoming()) &&
+          incoming().senderUid == request.auth.uid &&
+          request.auth.uid in incoming().memberUids &&
+          incoming().keys().hasAll(['memberUids', 'senderUid', 'team', 'emoji', 'createdAt']) &&
+          incoming().keys().hasOnly(['memberUids', 'senderUid', 'team', 'emoji', 'createdAt']) &&
+          exists(/databases/$(database)/documents/matches/$(matchId)) &&
+          request.auth.uid in get(/databases/$(database)/documents/matches/$(matchId)).data.memberUids &&
+          incoming().memberUids == get(/databases/$(database)/documents/matches/$(matchId)).data.memberUids;
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}

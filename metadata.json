@@ -1,0 +1,6 @@
+{
+  "name": "Pitch 3D",
+  "description": "A luxury 3D tabletop flick-football board game with real-time perspective camera, physics, formations, and local 1P vs AI or 2P pass-and-play matches.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

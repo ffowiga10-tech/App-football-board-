@@ -1,0 +1,100 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private player profile linked via Google Sign-In storing career online statistics.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the player." },
+        "displayName": { "type": "string", "description": "Public display name shown in rooms and chat." },
+        "provider": { "type": "string", "enum": ["google"], "description": "Linked identity provider." },
+        "avatarColor": { "type": "string", "description": "Hex color badge for the player avatar." },
+        "matchesPlayed": { "type": "integer", "description": "Total completed online matches." },
+        "wins": { "type": "integer", "description": "Total online victories." },
+        "goalsScored": { "type": "integer", "description": "Total online goals scored." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "provider", "avatarColor", "matchesPlayed", "wins", "goalsScored", "createdAt", "updatedAt"]
+    },
+    "OnlineMatch": {
+      "title": "OnlineMatch",
+      "description": "Host-authoritative live multiplayer match room supporting Rod Foosball and Flick Disc modes.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string", "description": "Short 6-character join code." },
+        "boardMode": { "type": "string", "enum": ["foosball", "flick"], "description": "Selected tabletop game mode." },
+        "status": { "type": "string", "enum": ["waiting", "active", "finished"], "description": "Match lifecycle status." },
+        "hostUid": { "type": "string", "description": "Firebase Auth UID of the host (Home/Red)." },
+        "hostName": { "type": "string", "description": "Display name of the host." },
+        "guestUid": { "type": "string", "description": "Firebase Auth UID of the guest (Away/Blue)." },
+        "guestName": { "type": "string", "description": "Display name of the guest." },
+        "memberUids": { "type": "array", "description": "Bounded 1-2 participant UIDs for query alignment." },
+        "targetGoals": { "type": "integer", "description": "Goals needed to win." },
+        "homeScore": { "type": "integer", "description": "Home (Red) score." },
+        "awayScore": { "type": "integer", "description": "Away (Blue) score." },
+        "winnerUid": { "type": "string", "description": "UID of the winning player when finished." },
+        "ballX": { "type": "number", "description": "Ball X position in world space." },
+        "ballY": { "type": "number", "description": "Ball Y position in world space." },
+        "ballZ": { "type": "number", "description": "Ball loft height." },
+        "ballVx": { "type": "number", "description": "Ball X velocity." },
+        "ballVy": { "type": "number", "description": "Ball Y velocity." },
+        "homeRodOffsets": { "type": "array", "description": "Vertical offset of the 4 Home foosball rods." },
+        "homeRodKick": { "type": "array", "description": "Kick swing angles for the 4 Home rods." },
+        "awayRodOffsets": { "type": "array", "description": "Vertical offset of the 4 Away foosball rods." },
+        "awayRodKick": { "type": "array", "description": "Kick swing angles for the 4 Away rods." },
+        "guestSlideDir": { "type": "integer", "description": "Guest rod slide input (-1, 0, 1)." },
+        "guestActiveRod": { "type": "integer", "description": "Guest selected rod index (0..3)." },
+        "guestKickSeq": { "type": "integer", "description": "Monotonic kick trigger counter from guest." },
+        "flickSync": { "type": "string", "description": "Compact serialized snapshot for Flick Disc turn mode." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["roomCode", "boardMode", "status", "hostUid", "hostName", "memberUids", "targetGoals", "homeScore", "awayScore", "ballX", "ballY", "ballZ", "ballVx", "ballVy", "homeRodOffsets", "homeRodKick", "awayRodOffsets", "awayRodKick", "guestSlideDir", "guestActiveRod", "guestKickSeq", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Immutable live chat message exchanged inside an online match room.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array", "description": "Denormalized participant UIDs from parent match." },
+        "senderUid": { "type": "string", "description": "Firebase Auth UID of the message author." },
+        "senderName": { "type": "string", "description": "Display name of the sender." },
+        "text": { "type": "string", "description": "Message text (1-160 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["memberUids", "senderUid", "senderName", "text", "createdAt"]
+    },
+    "EmojiReaction": {
+      "title": "EmojiReaction",
+      "description": "Transient floating emoji reaction sent during an online match.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array", "description": "Denormalized participant UIDs from parent match." },
+        "senderUid": { "type": "string", "description": "Firebase Auth UID of the sender." },
+        "team": { "type": "string", "enum": ["HOME", "AWAY"], "description": "Side of the table showing the bubble." },
+        "emoji": { "type": "string", "enum": ["⚽", "🔥", "😂", "👏", "😮", "🏆"], "description": "Allowlisted reaction emoji." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["memberUids", "senderUid", "team", "emoji", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-scoped profile document storing linked Google account details and online stats."
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/OnlineMatch" },
+      "description": "Real-time multiplayer match room document synchronized between host and guest."
+    },
+    "/matches/{matchId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Immutable live chat messages scoped to the two participants of the match."
+    },
+    "/matches/{matchId}/reactions/{reactionId}": {
+      "schema": { "$ref": "#/entities/EmojiReaction" },
+      "description": "Floating emoji reaction events scoped to the two participants of the match."
+    }
+  }
+}
