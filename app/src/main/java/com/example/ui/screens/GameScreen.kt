@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.PlayArrow
@@ -119,6 +120,7 @@ fun GameScreen(
     onSendMessage: (String) -> Unit,
     onTogglePause: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenAiCoach: () -> Unit,
     onRematch: () -> Unit,
     onReturnHome: () -> Unit,
     modifier: Modifier = Modifier
@@ -346,6 +348,7 @@ fun GameScreen(
                 config = config,
                 localTeam = localTeam,
                 earnedCoinThisMatch = earnedCoinThisMatch,
+                onOpenAiCoach = onOpenAiCoach,
                 onRematch = onRematch,
                 onHome = onReturnHome
             )
@@ -429,6 +432,7 @@ private fun FullTimeOverlay(
     config: MatchConfig,
     localTeam: Team,
     earnedCoinThisMatch: Boolean,
+    onOpenAiCoach: () -> Unit,
     onRematch: () -> Unit,
     onHome: () -> Unit
 ) {
@@ -560,6 +564,17 @@ private fun FullTimeOverlay(
                             Spacer(Modifier.width(5.dp))
                             Text(stringResource(R.string.restart_match), fontWeight = FontWeight.Bold)
                         }
+                    }
+
+                    OutlinedButton(
+                        onClick = onOpenAiCoach,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.7f)),
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("ft_ai_coach_button")
+                    ) {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = BrassGold, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.ai_coach_post_match), color = BrassGold, fontWeight = FontWeight.Bold)
                     }
                 }
             }

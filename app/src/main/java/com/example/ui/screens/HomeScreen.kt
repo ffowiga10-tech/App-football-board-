@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PlayArrow
@@ -92,6 +93,7 @@ fun HomeScreen(
     onPlayClick: (GameMode) -> Unit,
     onOpenOnlineLobby: () -> Unit,
     onOpenStadiums: () -> Unit,
+    onOpenAiCoach: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -271,6 +273,11 @@ fun HomeScreen(
                         }
                     }
 
+                    Surface(shape = CircleShape, color = CharcoalPanel.copy(alpha = 0.85f)) {
+                        IconButton(onClick = onOpenAiCoach, modifier = Modifier.testTag("open_ai_coach_button")) {
+                            Icon(Icons.Filled.AutoAwesome, contentDescription = stringResource(R.string.cd_ai_coach), tint = BrassGold, modifier = Modifier.size(20.dp))
+                        }
+                    }
                     Surface(shape = CircleShape, color = CharcoalPanel.copy(alpha = 0.85f)) {
                         IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("open_settings_button")) {
                             Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.cd_settings), tint = IvoryChalk, modifier = Modifier.size(20.dp))

@@ -115,6 +115,7 @@ fun UnifiedSettingsDialog(
     onSelectBoardMode: (BoardMode) -> Unit,
     onSelectBoardTheme: (BoardTheme) -> Unit,
     onResetStats: () -> Unit,
+    onOpenAiCoach: () -> Unit,
     onOpenStadiums: () -> Unit,
     onOpenOnlineLobby: () -> Unit,
     onDismiss: () -> Unit
@@ -229,6 +230,10 @@ fun UnifiedSettingsDialog(
                             onSelectBoardMode = onSelectBoardMode,
                             onSelectBoardTheme = onSelectBoardTheme,
                             onResetStats = onResetStats,
+                            onOpenAiCoach = {
+                                onDismiss()
+                                onOpenAiCoach()
+                            },
                             onOpenStadiums = {
                                 onDismiss()
                                 onOpenStadiums()
@@ -589,6 +594,7 @@ private fun ClubTabContent(
     onSelectBoardMode: (BoardMode) -> Unit,
     onSelectBoardTheme: (BoardTheme) -> Unit,
     onResetStats: () -> Unit,
+    onOpenAiCoach: () -> Unit,
     onOpenStadiums: () -> Unit,
     onOpenOnlineLobby: () -> Unit
 ) {
@@ -733,6 +739,22 @@ private fun ClubTabContent(
                         color = IvoryChalk
                     )
                 }
+            }
+
+            OutlinedButton(
+                onClick = onOpenAiCoach,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, BrassGold.copy(alpha = 0.72f)),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_ai_coach_button")
+            ) {
+                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = BrassGold, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "${stringResource(R.string.ai_coach_title)} • ${stringResource(R.string.ai_coach_subtitle)}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = BrassGold
+                )
             }
 
             Column(

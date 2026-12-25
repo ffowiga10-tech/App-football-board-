@@ -133,4 +133,16 @@
     <string name="audio_sfx_toggle">Impact Sounds</string>
     <string name="audio_whistle_toggle">Whistle &amp; Goal Cheer</string>
     <string name="audio_test_button">Test Sound</string>
+    <string name="ai_coach_title">AI Coach</string>
+    <string name="ai_coach_subtitle">Powered by Gemini</string>
+    <string name="ai_coach_hint">Ask for foosball tactics, flick tips, or match advice…</string>
+    <string name="ai_coach_welcome">Ask me anything about Pitch 3D tactics, formations, rod control, or your current match score.</string>
+    <string name="ai_coach_chip_match">Analyze my match</string>
+    <string name="ai_coach_chip_beat_ai">How to beat the AI</string>
+    <string name="ai_coach_chip_formation">Best formation</string>
+    <string name="ai_coach_retry">Retry</string>
+    <string name="ai_coach_clear">Clear</string>
+    <string name="ai_coach_post_match">Coach Review</string>
+    <string name="cd_ai_coach">Open AI Coach</string>
+    <string name="cd_ai_send">Send question to AI Coach</string>
 </resources>

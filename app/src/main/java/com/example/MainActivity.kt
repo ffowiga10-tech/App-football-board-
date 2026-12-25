@@ -20,15 +20,20 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ai.AiCoachViewModel
+import com.example.ai.CoachMatchContext
 import com.example.data.AppScreen
 import com.example.data.GameMode
+import com.example.data.MatchPhase
 import com.example.data.StadiumCatalog
 import com.example.firebase.attemptAutoSignIn
 import com.example.firebase.authStateFlow
+import com.example.firebase.configureAppCheck
 import com.example.firebase.onGoogleSignInClicked
 import com.example.firebase.signOutFromGoogle
 import com.example.ui.HapticCue
 import com.example.ui.PitchViewModel
+import com.example.ui.screens.AiCoachDialog
 import com.example.ui.screens.GameScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MatchSetupSheet
@@ -42,10 +47,13 @@ import com.google.firebase.auth.auth
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Configure Firebase App Check with launch intent before any UI, ViewModels, or Firebase operations.
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         setContent {
             Pitch3DTheme {
                 val vm: PitchViewModel = viewModel()
+                val coachVm: AiCoachViewModel = viewModel()
                 val context = LocalContext.current
                 val scope = rememberCoroutineScope()
                 val credentialManager = remember { CredentialManager.create(context) }
@@ -81,12 +89,20 @@ class MainActivity : ComponentActivity() {
                 val currentUser by remember { Firebase.auth.authStateFlow() }
                     .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
 
+                val coachMessages by coachVm.messages.collectAsStateWithLifecycle()
+                val coachUiState by coachVm.uiState.collectAsStateWithLifecycle()
+
                 var pendingSetupMode by remember { mutableStateOf<GameMode?>(null) }
                 var showSettingsDialog by remember { mutableStateOf(false) }
+                var showAiCoachDialog by remember { mutableStateOf(false) }
                 var authError by remember { mutableStateOf<String?>(null) }
                 val openSettings = {
                     vm.pauseForSettings()
                     showSettingsDialog = true
+                }
+                val openAiCoach = {
+                    vm.pauseForSettings()
+                    showAiCoachDialog = true
                 }
 
                 val haptics = LocalHapticFeedback.current
@@ -149,6 +165,7 @@ class MainActivity : ComponentActivity() {
                             onPlayClick = { mode -> pendingSetupMode = mode },
                             onOpenOnlineLobby = { vm.openOnlineLobby() },
                             onOpenStadiums = { vm.openStadiums() },
+                            onOpenAiCoach = openAiCoach,
                             onOpenSettings = openSettings
                         )
                     }
@@ -301,6 +318,7 @@ class MainActivity : ComponentActivity() {
                             onSendMessage = { msg -> vm.sendChatMessage(msg) },
                             onTogglePause = { vm.togglePause() },
                             onOpenSettings = openSettings,
+                            onOpenAiCoach = openAiCoach,
                             onRematch = { vm.rematch() },
                             onReturnHome = { vm.returnHome() }
                         )
@@ -339,6 +357,7 @@ class MainActivity : ComponentActivity() {
                         onSelectBoardMode = { vm.setBoardMode(it) },
                         onSelectBoardTheme = { vm.setBoardTheme(it) },
                         onResetStats = { vm.resetStats() },
+                        onOpenAiCoach = openAiCoach,
                         onOpenStadiums = {
                             showSettingsDialog = false
                             if (screen == AppScreen.PLAYING) vm.returnHome()
@@ -351,6 +370,35 @@ class MainActivity : ComponentActivity() {
                         },
                         onDismiss = {
                             showSettingsDialog = false
+                            vm.resumeFromSettings()
+                        }
+                    )
+                }
+
+                if (showAiCoachDialog) {
+                    val matchContext = CoachMatchContext(
+                        boardModeLabel = if (screen == AppScreen.PLAYING) snapshot.boardMode.label else prefs.boardMode.label,
+                        gameModeLabel = if (screen == AppScreen.PLAYING) config.mode.name else "Clubhouse",
+                        difficultyLabel = config.difficulty.label,
+                        formationLabel = config.homeFormation.label,
+                        stadiumName = equippedStadium.name,
+                        homeScore = snapshot.homeScore,
+                        awayScore = snapshot.awayScore,
+                        isMatchActive = screen == AppScreen.PLAYING && snapshot.phase != MatchPhase.FULL_TIME,
+                        isFullTime = screen == AppScreen.PLAYING && snapshot.phase == MatchPhase.FULL_TIME,
+                        totalMatches = stats.matchesPlayed,
+                        totalWins = stats.wins,
+                        totalGoals = stats.goalsScored,
+                        coins = coinBalance
+                    )
+                    AiCoachDialog(
+                        messages = coachMessages,
+                        uiState = coachUiState,
+                        matchContext = matchContext,
+                        onAsk = { question -> coachVm.askCoach(question, matchContext) },
+                        onClear = { coachVm.clearConversation() },
+                        onDismiss = {
+                            showAiCoachDialog = false
                             vm.resumeFromSettings()
                         }
                     )
