@@ -21,6 +21,7 @@ import com.example.data.Difficulty
 import com.example.data.FloatingEmoji
 import com.example.data.Formation
 import com.example.data.GameMode
+import com.example.data.GraphicsQuality
 import com.example.data.MatchConfig
 import com.example.data.MatchFormat
 import com.example.data.MatchPhase
@@ -172,12 +173,19 @@ class PitchViewModel(application: Application) : AndroidViewModel(application) {
     private var simTimeSec = 0f
     private var activeAimPawnId: Int? = null
     private var phaseBeforePause: MatchPhase = MatchPhase.READY
+    private var autoPausedForSettings = false
+    private var frameAccumSec = 0f
 
     init {
         viewModelScope.launch {
             repo.preferencesFlow.collect { prefs ->
                 _preferences.value = prefs
                 audio.enabled = prefs.soundEnabled
+                audio.sfxEnabled = prefs.sfxEnabled
+                audio.whistleEnabled = prefs.whistleEnabled
+                audio.masterVolume = prefs.masterVolume
+                audio.sfxVolume = prefs.sfxVolume
+                audio.whistleVolume = prefs.whistleVolume
                 targetPreset = prefs.cameraPreset
                 _config.update {
                     if (_screen.value == AppScreen.PLAYING) it else it.copy(
@@ -200,9 +208,16 @@ class PitchViewModel(application: Application) : AndroidViewModel(application) {
 
     fun localTeam(): Team = if (_config.value.mode == GameMode.ONLINE_GUEST) Team.AWAY else Team.HOME
 
-    /** Called every Compose frame via withFrameNanos for 60fps physics, camera & emoji bubbles. */
+    /** Called every Compose frame via withFrameNanos for physics, camera & emoji bubbles with FPS pacing. */
     fun onFrame(dtSec: Float) {
-        val dt = dtSec.coerceIn(0.001f, 0.045f)
+        val rawDt = dtSec.coerceIn(0.001f, 0.045f)
+        val targetFps = _preferences.value.graphicsQuality.targetFps
+        val minStep = if (targetFps < 60) 1f / targetFps.toFloat() else 0f
+        frameAccumSec += rawDt
+        if (minStep > 0f && frameAccumSec < minStep) return
+        val dt = frameAccumSec.coerceIn(0.001f, 0.06f)
+        frameAccumSec = 0f
+
         simTimeSec += dt
         _pulsePhase.value = simTimeSec
 
@@ -1562,12 +1577,75 @@ class PitchViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { repo.setBoardMode(mode) }
     }
 
+    fun setGraphicsQuality(quality: GraphicsQuality) {
+        _preferences.update { it.copy(graphicsQuality = quality) }
+        emitHaptic(HapticCue.LIGHT_TICK)
+        viewModelScope.launch { repo.setGraphicsQuality(quality) }
+    }
+
     fun setSoundEnabled(enabled: Boolean) {
         audio.enabled = enabled
+        _preferences.update { it.copy(soundEnabled = enabled) }
         viewModelScope.launch { repo.setSoundEnabled(enabled) }
     }
 
+    fun setSfxEnabled(enabled: Boolean) {
+        audio.sfxEnabled = enabled
+        _preferences.update { it.copy(sfxEnabled = enabled) }
+        viewModelScope.launch { repo.setSfxEnabled(enabled) }
+    }
+
+    fun setWhistleEnabled(enabled: Boolean) {
+        audio.whistleEnabled = enabled
+        _preferences.update { it.copy(whistleEnabled = enabled) }
+        viewModelScope.launch { repo.setWhistleEnabled(enabled) }
+    }
+
+    fun setMasterVolume(volume: Float) {
+        val v = volume.coerceIn(0f, 1f)
+        audio.masterVolume = v
+        _preferences.update { it.copy(masterVolume = v) }
+        viewModelScope.launch { repo.setMasterVolume(v) }
+    }
+
+    fun setSfxVolume(volume: Float) {
+        val v = volume.coerceIn(0f, 1f)
+        audio.sfxVolume = v
+        _preferences.update { it.copy(sfxVolume = v) }
+        viewModelScope.launch { repo.setSfxVolume(v) }
+    }
+
+    fun setWhistleVolume(volume: Float) {
+        val v = volume.coerceIn(0f, 1f)
+        audio.whistleVolume = v
+        _preferences.update { it.copy(whistleVolume = v) }
+        viewModelScope.launch { repo.setWhistleVolume(v) }
+    }
+
+    fun playTestSound() {
+        audio.playTestSound()
+    }
+
+    fun pauseForSettings() {
+        val mode = _config.value.mode
+        val isOffline = mode == GameMode.VS_AI || mode == GameMode.PASS_AND_PLAY
+        if (_screen.value == AppScreen.PLAYING && isOffline && _snapshot.value.phase != MatchPhase.PAUSED && _snapshot.value.phase != MatchPhase.FULL_TIME) {
+            autoPausedForSettings = true
+            togglePause()
+        }
+    }
+
+    fun resumeFromSettings() {
+        if (autoPausedForSettings) {
+            autoPausedForSettings = false
+            if (_snapshot.value.phase == MatchPhase.PAUSED) {
+                togglePause()
+            }
+        }
+    }
+
     fun setHapticsEnabled(enabled: Boolean) {
+        _preferences.update { it.copy(hapticsEnabled = enabled) }
         viewModelScope.launch { repo.setHapticsEnabled(enabled) }
     }
 

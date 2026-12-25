@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stadium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -69,6 +70,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.ads.AdLoadState
 import com.example.data.BoardTheme
+import com.example.data.GraphicsQuality
 import com.example.data.MatchSnapshot
 import com.example.data.StadiumCatalog
 import com.example.data.StadiumSpec
@@ -88,6 +90,7 @@ import com.example.ui.theme.SuccessMint
 fun StadiumsScreen(
     snapshot: MatchSnapshot,
     selectedTheme: BoardTheme,
+    graphicsQuality: GraphicsQuality,
     tiltDeg: Float,
     yawDeg: Float,
     zoom: Float,
@@ -105,6 +108,7 @@ fun StadiumsScreen(
     onRetryLoadAd: () -> Unit,
     onSignInClick: () -> Unit,
     onClearMessage: () -> Unit,
+    onOpenSettings: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -147,6 +151,7 @@ fun StadiumsScreen(
             localTeam = com.example.data.Team.HOME,
             canInteract = false,
             showTurnHalo = false,
+            graphicsQuality = graphicsQuality,
             onCameraUpdated = {},
             modifier = Modifier.fillMaxSize()
         )
@@ -294,6 +299,11 @@ fun StadiumsScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                    Surface(shape = CircleShape, color = CharcoalPanel.copy(alpha = 0.88f)) {
+                        IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("stadiums_settings_button")) {
+                            Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.cd_settings), tint = IvoryChalk, modifier = Modifier.size(20.dp))
                         }
                     }
                 }

@@ -23,10 +23,49 @@ class TableAudioEngine {
     @Volatile
     var enabled: Boolean = true
 
+    @Volatile
+    var sfxEnabled: Boolean = true
+
+    @Volatile
+    var whistleEnabled: Boolean = true
+
+    @Volatile
+    var masterVolume: Float = 0.85f
+
+    @Volatile
+    var sfxVolume: Float = 0.90f
+
+    @Volatile
+    var whistleVolume: Float = 0.75f
+
+    private fun sfxGain(): Float =
+        if (!enabled || !sfxEnabled) 0f else (masterVolume * sfxVolume).coerceIn(0f, 1f)
+
+    private fun whistleGain(): Float =
+        if (!enabled || !whistleEnabled) 0f else (masterVolume * whistleVolume).coerceIn(0f, 1f)
+
+    fun playTestSound() {
+        val gain = when {
+            !enabled -> 0f
+            sfxEnabled -> (masterVolume * sfxVolume).coerceIn(0.05f, 1f)
+            whistleEnabled -> (masterVolume * whistleVolume).coerceIn(0.05f, 1f)
+            else -> 0f
+        }
+        if (gain <= 0.001f) return
+        val dur = 0.16f
+        playSynth(dur, gain) { t ->
+            val env = exp(-t * 24f)
+            val tone = sin(2f * PI.toFloat() * 523.25f * t) * 0.65f +
+                sin(2f * PI.toFloat() * 659.25f * t) * 0.35f
+            tone * env * 0.6f
+        }
+    }
+
     fun playDiscFlick(power: Float) {
-        if (!enabled) return
+        val gain = sfxGain()
+        if (gain <= 0.001f) return
         val dur = 0.085f
-        playSynth(dur) { t ->
+        playSynth(dur, gain) { t ->
             val env = exp(-t * 48f)
             val freq = 260f + power * 180f - t * 1400f
             val body = sin(2f * PI.toFloat() * freq.coerceAtLeast(110f) * t)
@@ -36,9 +75,10 @@ class TableAudioEngine {
     }
 
     fun playBallKick(intensity: Float) {
-        if (!enabled) return
+        val gain = sfxGain()
+        if (gain <= 0.001f) return
         val dur = 0.11f
-        playSynth(dur) { t ->
+        playSynth(dur, gain) { t ->
             val env = exp(-t * 38f)
             val thumpFreq = 165f - t * 880f
             val leather = sin(2f * PI.toFloat() * thumpFreq.coerceAtLeast(62f) * t)
@@ -48,9 +88,10 @@ class TableAudioEngine {
     }
 
     fun playPawnClack(intensity: Float) {
-        if (!enabled) return
+        val gain = sfxGain()
+        if (gain <= 0.001f) return
         val dur = 0.065f
-        playSynth(dur) { t ->
+        playSynth(dur, gain) { t ->
             val env = exp(-t * 68f)
             val f1 = sin(2f * PI.toFloat() * 1240f * t)
             val f2 = sin(2f * PI.toFloat() * 2180f * t) * 0.45f
@@ -59,9 +100,10 @@ class TableAudioEngine {
     }
 
     fun playWallBounce(intensity: Float) {
-        if (!enabled) return
+        val gain = sfxGain()
+        if (gain <= 0.001f) return
         val dur = 0.08f
-        playSynth(dur) { t ->
+        playSynth(dur, gain) { t ->
             val env = exp(-t * 50f)
             val wood = sin(2f * PI.toFloat() * 290f * t) + sin(2f * PI.toFloat() * 445f * t) * 0.3f
             wood * env * (0.12f + intensity * 0.28f)
@@ -69,9 +111,10 @@ class TableAudioEngine {
     }
 
     fun playPostClang(intensity: Float) {
-        if (!enabled) return
+        val gain = sfxGain()
+        if (gain <= 0.001f) return
         val dur = 0.28f
-        playSynth(dur) { t ->
+        playSynth(dur, gain) { t ->
             val env = exp(-t * 11f)
             val tone = sin(2f * PI.toFloat() * 960f * t) * 0.6f +
                 sin(2f * PI.toFloat() * 1580f * t) * 0.4f +
@@ -81,9 +124,10 @@ class TableAudioEngine {
     }
 
     fun playWhistle(shortBlast: Boolean = true) {
-        if (!enabled) return
+        val gain = whistleGain()
+        if (gain <= 0.001f) return
         val dur = if (shortBlast) 0.26f else 0.48f
-        playSynth(dur) { t ->
+        playSynth(dur, gain) { t ->
             val fadeIn = (t / 0.015f).coerceAtMost(1f)
             val fadeOut = ((dur - t) / 0.05f).coerceAtMost(1f).coerceAtLeast(0f)
             val pea = 1f + 0.22f * sin(2f * PI.toFloat() * 34f * t)
@@ -94,10 +138,11 @@ class TableAudioEngine {
     }
 
     fun playGoalFanfare() {
-        if (!enabled) return
+        val gain = whistleGain()
+        if (gain <= 0.001f) return
         val dur = 0.92f
         val notes = listOf(523.25f, 659.25f, 783.99f, 1046.50f) // C5 E5 G5 C6
-        playSynth(dur) { t ->
+        playSynth(dur, gain) { t ->
             val chord = when {
                 t < 0.16f -> sin(2f * PI.toFloat() * notes[0] * t)
                 t < 0.32f -> sin(2f * PI.toFloat() * notes[1] * t) + 0.3f * sin(2f * PI.toFloat() * notes[0] * t)
@@ -114,14 +159,14 @@ class TableAudioEngine {
         }
     }
 
-    private fun playSynth(durationSec: Float, generator: (Float) -> Float) {
+    private fun playSynth(durationSec: Float, gain: Float, generator: (Float) -> Float) {
         scope.launch {
             runCatching {
                 val totalSamples = (sampleRate * durationSec).toInt().coerceAtLeast(1)
                 val buffer = ShortArray(totalSamples)
                 for (i in 0 until totalSamples) {
                     val t = i.toFloat() / sampleRate
-                    val v = generator(t).coerceIn(-0.95f, 0.95f)
+                    val v = (generator(t) * gain).coerceIn(-0.95f, 0.95f)
                     buffer[i] = (v * Short.MAX_VALUE).toInt().toShort()
                 }
                 val attrs = AudioAttributes.Builder()

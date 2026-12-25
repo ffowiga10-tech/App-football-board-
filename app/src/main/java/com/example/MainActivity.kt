@@ -29,13 +29,12 @@ import com.example.firebase.onGoogleSignInClicked
 import com.example.firebase.signOutFromGoogle
 import com.example.ui.HapticCue
 import com.example.ui.PitchViewModel
-import com.example.ui.screens.ClubStatsDialog
 import com.example.ui.screens.GameScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MatchSetupSheet
 import com.example.ui.screens.OnlineLobbyScreen
-import com.example.ui.screens.SettingsDialog
 import com.example.ui.screens.StadiumsScreen
+import com.example.ui.screens.UnifiedSettingsDialog
 import com.example.ui.theme.Pitch3DTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -83,9 +82,12 @@ class MainActivity : ComponentActivity() {
                     .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
 
                 var pendingSetupMode by remember { mutableStateOf<GameMode?>(null) }
-                var showStatsDialog by remember { mutableStateOf(false) }
                 var showSettingsDialog by remember { mutableStateOf(false) }
                 var authError by remember { mutableStateOf<String?>(null) }
+                val openSettings = {
+                    vm.pauseForSettings()
+                    showSettingsDialog = true
+                }
 
                 val haptics = LocalHapticFeedback.current
 
@@ -133,6 +135,7 @@ class MainActivity : ComponentActivity() {
                             snapshot = snapshot,
                             selectedTheme = prefs.boardTheme,
                             selectedBoardMode = prefs.boardMode,
+                            graphicsQuality = prefs.graphicsQuality,
                             equippedStadium = equippedStadium,
                             coins = coinBalance,
                             isSignedIn = currentUser != null,
@@ -146,8 +149,7 @@ class MainActivity : ComponentActivity() {
                             onPlayClick = { mode -> pendingSetupMode = mode },
                             onOpenOnlineLobby = { vm.openOnlineLobby() },
                             onOpenStadiums = { vm.openStadiums() },
-                            onOpenStats = { showStatsDialog = true },
-                            onOpenSettings = { showSettingsDialog = true }
+                            onOpenSettings = openSettings
                         )
                     }
 
@@ -155,6 +157,7 @@ class MainActivity : ComponentActivity() {
                         StadiumsScreen(
                             snapshot = snapshot,
                             selectedTheme = prefs.boardTheme,
+                            graphicsQuality = prefs.graphicsQuality,
                             tiltDeg = camTilt,
                             yawDeg = camYaw,
                             zoom = camZoom,
@@ -209,6 +212,7 @@ class MainActivity : ComponentActivity() {
                                 )
                             },
                             onClearMessage = { vm.clearStadiumMessage() },
+                            onOpenSettings = openSettings,
                             onBack = { vm.closeStadiums() }
                         )
                     }
@@ -218,6 +222,7 @@ class MainActivity : ComponentActivity() {
                             snapshot = snapshot,
                             selectedTheme = prefs.boardTheme,
                             selectedBoardMode = prefs.boardMode,
+                            graphicsQuality = prefs.graphicsQuality,
                             equippedStadium = equippedStadium,
                             coins = coinBalance,
                             tiltDeg = camTilt,
@@ -258,6 +263,7 @@ class MainActivity : ComponentActivity() {
                                 authError = null
                                 vm.clearOnlineError()
                             },
+                            onOpenSettings = openSettings,
                             onBack = { vm.closeOnlineLobby() }
                         )
                     }
@@ -266,6 +272,7 @@ class MainActivity : ComponentActivity() {
                         GameScreen(
                             snapshot = snapshot,
                             config = config,
+                            graphicsQuality = prefs.graphicsQuality,
                             equippedStadium = equippedStadium,
                             earnedCoinThisMatch = lastMatchEarnedCoin,
                             localTeam = vm.localTeam(),
@@ -293,6 +300,7 @@ class MainActivity : ComponentActivity() {
                             onToggleChat = { open -> vm.setChatDrawerOpen(open) },
                             onSendMessage = { msg -> vm.sendChatMessage(msg) },
                             onTogglePause = { vm.togglePause() },
+                            onOpenSettings = openSettings,
                             onRematch = { vm.rematch() },
                             onReturnHome = { vm.returnHome() }
                         )
@@ -311,20 +319,40 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                if (showStatsDialog) {
-                    ClubStatsDialog(
-                        stats = stats,
-                        onReset = { vm.resetStats() },
-                        onDismiss = { showStatsDialog = false }
-                    )
-                }
-
                 if (showSettingsDialog) {
-                    SettingsDialog(
+                    UnifiedSettingsDialog(
                         preferences = prefs,
+                        stats = stats,
+                        isSignedIn = currentUser != null,
+                        userDisplayName = currentUser?.displayName,
+                        coins = coinBalance,
+                        onSelectGraphicsQuality = { vm.setGraphicsQuality(it) },
                         onToggleSound = { vm.setSoundEnabled(it) },
+                        onToggleSfx = { vm.setSfxEnabled(it) },
+                        onToggleWhistle = { vm.setWhistleEnabled(it) },
+                        onMasterVolumeChange = { vm.setMasterVolume(it) },
+                        onSfxVolumeChange = { vm.setSfxVolume(it) },
+                        onWhistleVolumeChange = { vm.setWhistleVolume(it) },
+                        onTestSound = { vm.playTestSound() },
                         onToggleHaptics = { vm.setHapticsEnabled(it) },
-                        onDismiss = { showSettingsDialog = false }
+                        onSelectCameraPreset = { vm.setCameraPreset(it) },
+                        onSelectBoardMode = { vm.setBoardMode(it) },
+                        onSelectBoardTheme = { vm.setBoardTheme(it) },
+                        onResetStats = { vm.resetStats() },
+                        onOpenStadiums = {
+                            showSettingsDialog = false
+                            if (screen == AppScreen.PLAYING) vm.returnHome()
+                            vm.openStadiums()
+                        },
+                        onOpenOnlineLobby = {
+                            showSettingsDialog = false
+                            if (screen == AppScreen.PLAYING) vm.returnHome()
+                            vm.openOnlineLobby()
+                        },
+                        onDismiss = {
+                            showSettingsDialog = false
+                            vm.resumeFromSettings()
+                        }
                     )
                 }
             }

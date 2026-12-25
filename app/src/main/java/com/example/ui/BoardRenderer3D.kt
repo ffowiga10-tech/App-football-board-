@@ -3,16 +3,22 @@ package com.example.ui
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import com.example.data.AimState
 import com.example.data.Ball
@@ -20,6 +26,7 @@ import com.example.data.BoardDimensions
 import com.example.data.BoardMode
 import com.example.data.BoardPalette
 import com.example.data.FoosballRod
+import com.example.data.GraphicsQuality
 import com.example.data.MatchSnapshot
 import com.example.data.Particle
 import com.example.data.Pawn
@@ -55,167 +62,220 @@ fun BoardCanvas3D(
     localTeam: Team,
     canInteract: Boolean,
     showTurnHalo: Boolean,
+    graphicsQuality: GraphicsQuality = GraphicsQuality.BALANCED,
     onCameraUpdated: (Camera3D) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        if (w <= 1f || h <= 1f) return@Canvas
+    val renderScale = graphicsQuality.renderScale.coerceIn(0.6f, 1.0f)
+    val shadowLevel = graphicsQuality.shadowLevel
+    val reflections = graphicsQuality.reflectionsEnabled
 
-        val shakeAmp = snapshot.cameraShake * 10f
-        val shakeX = sin(pulsePhase * 43f) * shakeAmp
-        val shakeY = cos(pulsePhase * 37f) * shakeAmp * 0.7f
+    BoxWithConstraints(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        val fullW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val fullH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
 
-        val trackX = snapshot.ball.x * 0.08f
-        val trackY = snapshot.ball.y * 0.05f
-
-        val cam = Camera3D(
-            viewportW = w,
-            viewportH = h,
-            tiltDeg = tiltDeg,
-            yawDeg = yawDeg,
-            zoom = zoom,
-            targetX = trackX,
-            targetY = trackY,
-            shakeX = shakeX,
-            shakeY = shakeY
-        )
-        onCameraUpdated(cam)
-
-        // 1. Floor shadow & ambient lighting under table legs
-        drawTableShadowAndGlow(cam, palette)
-
-        // 2. Matte black angled A-frame table legs (matches attached foosball photo!)
-        if (palette.showLegs) {
-            drawTableLegs3D(cam, palette)
+        val canvasModifier = if (renderScale < 0.99f) {
+            Modifier
+                .requiredSize(maxWidth * renderScale, maxHeight * renderScale)
+                .graphicsLayer {
+                    scaleX = 1f / renderScale
+                    scaleY = 1f / renderScale
+                    compositingStrategy = CompositingStrategy.Offscreen
+                }
+        } else {
+            Modifier.fillMaxSize()
         }
 
-        // 3. Blond maple / wood cabinet walls & recessed black ball-return pocket
-        drawCabinetBase(cam, palette)
+        Canvas(modifier = canvasModifier) {
+            val w = size.width
+            val h = size.height
+            if (w <= 1f || h <= 1f) return@Canvas
 
-        // 4. Emerald mowed turf pitch & crisp white markings
-        drawPitchSurface(cam, palette)
+            val shakeAmp = snapshot.cameraShake * 10f
+            val shakeX = sin(pulsePhase * 43f) * shakeAmp
+            val shakeY = cos(pulsePhase * 37f) * shakeAmp * 0.7f
 
-        // 5. Inner lining & rounded red top rail caps + sliding bead scorekeepers
-        drawCabinetRailsAndScoreBeads(cam, palette, snapshot.homeScore, snapshot.awayScore)
+            val trackX = snapshot.ball.x * 0.08f
+            val trackY = snapshot.ball.y * 0.05f
 
-        // 6. Ball trail & Flick Disc aim overlay on pitch plane
-        drawBallTrail(cam, snapshot.ball, palette)
-        if (snapshot.boardMode == BoardMode.FLICK) {
-            val aim = snapshot.aimState
-            if (aim != null && canInteract) {
-                snapshot.pawns.firstOrNull { it.id == aim.pawnId }?.let { aimPawn ->
-                    drawAimOverlay3D(cam, aimPawn, aim, palette)
-                }
-            } else if (snapshot.selectedFlickPawnId != null && canInteract) {
-                snapshot.pawns.firstOrNull { it.id == snapshot.selectedFlickPawnId }?.let { selPawn ->
-                    val power = if (snapshot.isChargingFlick) snapshot.flickChargePower.coerceAtLeast(0.14f) else 0.35f
-                    drawAimOverlay3D(
-                        cam,
-                        selPawn,
-                        AimState(selPawn.id, cos(snapshot.flickAimAngleRad), sin(snapshot.flickAimAngleRad), power),
-                        palette
-                    )
-                }
-            }
-        }
-
-        // 7. Depth-sorted 3D gameplay objects
-        val drawables = ArrayList<DrawableItem>(40)
-
-        // Left (Home) & Right (Away) 3D Goal Cages
-        drawables.add(
-            DrawableItem(cam.project(-BoardDimensions.PITCH_HALF_L - BoardDimensions.GOAL_DEPTH * 0.45f, 0f, 0.1f).depth) {
-                drawGoalCage3D(cam, isAway = false, palette = palette, netRipple = snapshot.netRippleHome, pulsePhase = pulsePhase)
-            }
-        )
-        drawables.add(
-            DrawableItem(cam.project(BoardDimensions.PITCH_HALF_L + BoardDimensions.GOAL_DEPTH * 0.45f, 0f, 0.1f).depth) {
-                drawGoalCage3D(cam, isAway = true, palette = palette, netRipple = snapshot.netRippleAway, pulsePhase = pulsePhase)
-            }
-        )
-
-        if (snapshot.boardMode == BoardMode.FOOSBALL) {
-            val allRods = snapshot.homeRods + snapshot.awayRods
-            for (rod in allRods) {
-                val isActiveRod = canInteract && (
-                    (localTeam == Team.HOME && rod.team == Team.HOME && rod.rodIndex == snapshot.activeRodHome) ||
-                        (localTeam == Team.AWAY && rod.team == Team.AWAY && rod.rodIndex == snapshot.activeRodAway)
-                    )
-                val rodCenter = cam.project(rod.worldX, 0f, BoardDimensions.ROD_HEIGHT_Z)
-                drawables.add(
-                    DrawableItem(rodCenter.depth + 0.04f) {
-                        drawChromeRodAndHandle(cam, rod, palette, isActiveRod, pulsePhase)
-                    }
+            val cam = Camera3D(
+                viewportW = w,
+                viewportH = h,
+                tiltDeg = tiltDeg,
+                yawDeg = yawDeg,
+                zoom = zoom,
+                targetX = trackX,
+                targetY = trackY,
+                shakeX = shakeX * renderScale,
+                shakeY = shakeY * renderScale
+            )
+            // Always report full-viewport Camera3D so touch raycasting stays 100% accurate at any render scale
+            val hitCam = if (renderScale < 0.99f) {
+                Camera3D(
+                    viewportW = fullW,
+                    viewportH = fullH,
+                    tiltDeg = tiltDeg,
+                    yawDeg = yawDeg,
+                    zoom = zoom,
+                    targetX = trackX,
+                    targetY = trackY,
+                    shakeX = shakeX,
+                    shakeY = shakeY
                 )
-                for (baseY in rod.figureBaseYs) {
-                    val fy = baseY + rod.offsetY
-                    val fProj = cam.project(rod.worldX, fy, BoardDimensions.ROD_HEIGHT_Z * 0.7f)
+            } else cam
+            onCameraUpdated(hitCam)
+
+            // 1. Floor shadow & ambient lighting under table legs
+            drawTableShadowAndGlow(cam, palette, shadowLevel, reflections)
+
+            // 2. Matte black angled A-frame table legs
+            if (palette.showLegs) {
+                drawTableLegs3D(cam, palette, reflections)
+            }
+
+            // 3. Blond maple / wood cabinet walls & recessed black ball-return pocket
+            drawCabinetBase(cam, palette, reflections)
+
+            // 4. Emerald mowed turf pitch & crisp white markings
+            drawPitchSurface(cam, palette, reflections)
+
+            // 5. Inner lining & rounded top rail caps + sliding bead scorekeepers
+            drawCabinetRailsAndScoreBeads(cam, palette, snapshot.homeScore, snapshot.awayScore, reflections)
+
+            // 6. Ball trail & Flick Disc aim overlay on pitch plane
+            drawBallTrail(cam, snapshot.ball, palette, graphicsQuality.maxTrailPoints)
+            if (snapshot.boardMode == BoardMode.FLICK) {
+                val aim = snapshot.aimState
+                if (aim != null && canInteract) {
+                    snapshot.pawns.firstOrNull { it.id == aim.pawnId }?.let { aimPawn ->
+                        drawAimOverlay3D(cam, aimPawn, aim, palette)
+                    }
+                } else if (snapshot.selectedFlickPawnId != null && canInteract) {
+                    snapshot.pawns.firstOrNull { it.id == snapshot.selectedFlickPawnId }?.let { selPawn ->
+                        val power = if (snapshot.isChargingFlick) snapshot.flickChargePower.coerceAtLeast(0.14f) else 0.35f
+                        drawAimOverlay3D(
+                            cam,
+                            selPawn,
+                            AimState(selPawn.id, cos(snapshot.flickAimAngleRad), sin(snapshot.flickAimAngleRad), power),
+                            palette
+                        )
+                    }
+                }
+            }
+
+            // 7. Depth-sorted 3D gameplay objects
+            val drawables = ArrayList<DrawableItem>(40)
+
+            drawables.add(
+                DrawableItem(cam.project(-BoardDimensions.PITCH_HALF_L - BoardDimensions.GOAL_DEPTH * 0.45f, 0f, 0.1f).depth) {
+                    drawGoalCage3D(cam, isAway = false, palette = palette, netRipple = snapshot.netRippleHome, pulsePhase = pulsePhase)
+                }
+            )
+            drawables.add(
+                DrawableItem(cam.project(BoardDimensions.PITCH_HALF_L + BoardDimensions.GOAL_DEPTH * 0.45f, 0f, 0.1f).depth) {
+                    drawGoalCage3D(cam, isAway = true, palette = palette, netRipple = snapshot.netRippleAway, pulsePhase = pulsePhase)
+                }
+            )
+
+            if (snapshot.boardMode == BoardMode.FOOSBALL) {
+                val allRods = snapshot.homeRods + snapshot.awayRods
+                for (rod in allRods) {
+                    val isActiveRod = canInteract && (
+                        (localTeam == Team.HOME && rod.team == Team.HOME && rod.rodIndex == snapshot.activeRodHome) ||
+                            (localTeam == Team.AWAY && rod.team == Team.AWAY && rod.rodIndex == snapshot.activeRodAway)
+                        )
+                    val rodCenter = cam.project(rod.worldX, 0f, BoardDimensions.ROD_HEIGHT_Z)
                     drawables.add(
-                        DrawableItem(fProj.depth) {
-                            drawFoosballFigure3D(cam, rod, fy, palette, isActiveRod, pulsePhase)
+                        DrawableItem(rodCenter.depth + 0.04f) {
+                            drawChromeRodAndHandle(cam, rod, palette, isActiveRod, pulsePhase, shadowLevel, reflections)
+                        }
+                    )
+                    for (baseY in rod.figureBaseYs) {
+                        val fy = baseY + rod.offsetY
+                        val fProj = cam.project(rod.worldX, fy, BoardDimensions.ROD_HEIGHT_Z * 0.7f)
+                        drawables.add(
+                            DrawableItem(fProj.depth) {
+                                drawFoosballFigure3D(cam, rod, fy, palette, isActiveRod, pulsePhase, shadowLevel, reflections)
+                            }
+                        )
+                    }
+                }
+            } else {
+                for (pawn in snapshot.pawns) {
+                    val isSelected = snapshot.aimState?.pawnId == pawn.id || snapshot.selectedFlickPawnId == pawn.id
+                    val isActiveTurn = showTurnHalo && pawn.team == snapshot.activeTeam
+                    drawables.add(
+                        DrawableItem(cam.project(pawn.x, pawn.y, pawn.height * 0.5f).depth) {
+                            drawPawn3D(cam, pawn, palette, isSelected, isActiveTurn, pulsePhase, shadowLevel, reflections)
                         }
                     )
                 }
             }
-        } else {
-            for (pawn in snapshot.pawns) {
-                val isSelected = snapshot.aimState?.pawnId == pawn.id || snapshot.selectedFlickPawnId == pawn.id
-                val isActiveTurn = showTurnHalo && pawn.team == snapshot.activeTeam
+
+            // 3D Soccer ball
+            val b = snapshot.ball
+            drawables.add(
+                DrawableItem(cam.project(b.x, b.y, b.z + b.radius).depth) {
+                    drawBall3D(cam, b, shadowLevel, reflections)
+                }
+            )
+
+            // Confetti & sparks scaled by graphics quality tier
+            val maxParticles = (snapshot.particles.size * graphicsQuality.particleScale).toInt().coerceAtLeast(if (snapshot.particles.isEmpty()) 0 else 4)
+            val particlesToDraw = if (maxParticles < snapshot.particles.size) snapshot.particles.take(maxParticles) else snapshot.particles
+            for (pt in particlesToDraw) {
                 drawables.add(
-                    DrawableItem(cam.project(pawn.x, pawn.y, pawn.height * 0.5f).depth) {
-                        drawPawn3D(cam, pawn, palette, isSelected, isActiveTurn, pulsePhase)
+                    DrawableItem(cam.project(pt.x, pt.y, pt.z).depth) {
+                        drawParticle3D(cam, pt)
                     }
                 )
             }
-        }
 
-        // 3D Soccer ball
-        val b = snapshot.ball
-        drawables.add(
-            DrawableItem(cam.project(b.x, b.y, b.z + b.radius).depth) {
-                drawBall3D(cam, b)
+            drawables.sortByDescending { it.depth }
+            for (item in drawables) item.draw(this)
+
+            if (reflections) {
+                drawLightingPolish(w, h, shadowLevel)
             }
-        )
-
-        // Confetti & sparks
-        for (pt in snapshot.particles) {
-            drawables.add(
-                DrawableItem(cam.project(pt.x, pt.y, pt.z).depth) {
-                    drawParticle3D(cam, pt)
-                }
-            )
         }
-
-        drawables.sortByDescending { it.depth }
-        for (item in drawables) item.draw(this)
-
-        drawLightingPolish(w, h)
     }
 }
 
-private fun DrawScope.drawTableShadowAndGlow(cam: Camera3D, palette: BoardPalette) {
+private fun DrawScope.drawTableShadowAndGlow(
+    cam: Camera3D,
+    palette: BoardPalette,
+    shadowLevel: Int,
+    reflections: Boolean
+) {
     val hl = BoardDimensions.PITCH_HALF_L + BoardDimensions.CABINET_RIM + 0.16f
     val hw = BoardDimensions.PITCH_HALF_W + BoardDimensions.CABINET_RIM + 0.16f
     val z = -BoardDimensions.CABINET_HEIGHT - 0.52f
+    if (shadowLevel >= 2) {
+        val shOuter = quadPath(cam, Vec3(-hl - 0.12f, -hw - 0.12f, z), Vec3(hl + 0.12f, -hw - 0.12f, z), Vec3(hl + 0.12f, hw + 0.12f, z), Vec3(-hl - 0.12f, hw + 0.12f, z))
+        drawPath(shOuter, color = Color.Black.copy(alpha = 0.24f))
+    }
     val sh = quadPath(cam, Vec3(-hl, -hw, z), Vec3(hl, -hw, z), Vec3(hl, hw, z), Vec3(-hl, hw, z))
-    drawPath(sh, color = Color.Black.copy(alpha = 0.45f))
+    drawPath(sh, color = Color.Black.copy(alpha = if (shadowLevel == 0) 0.28f else 0.44f))
 
-    val c = cam.project(0f, 0f, -0.05f)
-    val r = size.minDimension * 0.90f
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(palette.turfLight.copy(alpha = 0.15f), Color.Transparent),
+    if (reflections) {
+        val c = cam.project(0f, 0f, -0.05f)
+        val r = size.minDimension * if (shadowLevel >= 2) 1.0f else 0.85f
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(palette.turfLight.copy(alpha = if (shadowLevel >= 2) 0.20f else 0.13f), Color.Transparent),
+                center = Offset(c.x, c.y),
+                radius = r
+            ),
             center = Offset(c.x, c.y),
             radius = r
-        ),
-        center = Offset(c.x, c.y),
-        radius = r
-    )
+        )
+    }
 }
 
-private fun DrawScope.drawTableLegs3D(cam: Camera3D, palette: BoardPalette) {
+private fun DrawScope.drawTableLegs3D(cam: Camera3D, palette: BoardPalette, reflections: Boolean) {
     val legX = BoardDimensions.PITCH_HALF_L - 0.18f
     val legY = BoardDimensions.PITCH_HALF_W + BoardDimensions.CABINET_RIM - 0.02f
     val zTop = -BoardDimensions.CABINET_HEIGHT + 0.14f
@@ -223,7 +283,6 @@ private fun DrawScope.drawTableLegs3D(cam: Camera3D, palette: BoardPalette) {
     val topW = 0.16f
     val botW = 0.12f
 
-    // Draw angled A-frame matte black legs matching the photo
     val legConfigs = listOf(
         Pair(-legX, -legY),
         Pair(legX, -legY),
@@ -240,14 +299,15 @@ private fun DrawScope.drawTableLegs3D(cam: Camera3D, palette: BoardPalette) {
             Vec3(lx + splayX - botW * 0.5f, ly, zBot)
         )
         drawPath(path, color = palette.legColor)
-        drawPath(path, color = Color.White.copy(alpha = 0.12f), style = Stroke(width = 1.5f))
-        // Chrome leg mounting bolts
-        drawWorldFilledCircle(cam, lx - 0.04f, ly - 0.01f, zTop - 0.06f, 0.018f, Color(0xFFBFC5CE))
-        drawWorldFilledCircle(cam, lx + 0.04f, ly - 0.01f, zTop - 0.06f, 0.018f, Color(0xFFBFC5CE))
+        if (reflections) {
+            drawPath(path, color = Color.White.copy(alpha = 0.14f), style = Stroke(width = 1.5f))
+            drawWorldFilledCircle(cam, lx - 0.04f, ly - 0.01f, zTop - 0.06f, 0.018f, Color(0xFFBFC5CE))
+            drawWorldFilledCircle(cam, lx + 0.04f, ly - 0.01f, zTop - 0.06f, 0.018f, Color(0xFFBFC5CE))
+        }
     }
 }
 
-private fun DrawScope.drawCabinetBase(cam: Camera3D, palette: BoardPalette) {
+private fun DrawScope.drawCabinetBase(cam: Camera3D, palette: BoardPalette, reflections: Boolean) {
     val hl = BoardDimensions.PITCH_HALF_L + BoardDimensions.CABINET_RIM + 0.08f
     val hw = BoardDimensions.PITCH_HALF_W + BoardDimensions.CABINET_RIM
     val zTop = BoardDimensions.INNER_WALL_HEIGHT
@@ -285,12 +345,14 @@ private fun DrawScope.drawCabinetBase(cam: Camera3D, palette: BoardPalette) {
                 Vec3(-slotW, -hw - 0.004f, slotZ1)
             )
             drawPath(slot, color = Color(0xFF1A1D22))
-            drawPath(slot, color = Color(0xFF474E59), style = Stroke(width = 2.0f))
+            if (reflections) {
+                drawPath(slot, color = Color(0xFF474E59), style = Stroke(width = 2.0f))
+            }
         }
     }
 }
 
-private fun DrawScope.drawPitchSurface(cam: Camera3D, palette: BoardPalette) {
+private fun DrawScope.drawPitchSurface(cam: Camera3D, palette: BoardPalette, reflections: Boolean) {
     val hl = BoardDimensions.PITCH_HALF_L
     val hw = BoardDimensions.PITCH_HALF_W
     val gd = BoardDimensions.GOAL_DEPTH
@@ -308,13 +370,15 @@ private fun DrawScope.drawPitchSurface(cam: Camera3D, palette: BoardPalette) {
         drawPath(quadPath(cam, Vec3(x0, -hw, 0f), Vec3(x0 + sw, -hw, 0f), Vec3(x0 + sw, hw, 0f), Vec3(x0, hw, 0f)), color = color)
     }
 
-    // Floodlight pool sheen
+    // Floodlight pool sheen (enabled on Balanced & Quality)
     val cProj = cam.project(0f, 0f, 0f)
-    drawCircle(
-        brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.08f), Color.Transparent), Offset(cProj.x, cProj.y), size.minDimension * 0.7f),
-        radius = size.minDimension * 0.7f,
-        center = Offset(cProj.x, cProj.y)
-    )
+    if (reflections) {
+        drawCircle(
+            brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.09f), Color.Transparent), Offset(cProj.x, cProj.y), size.minDimension * 0.72f),
+            radius = size.minDimension * 0.72f,
+            center = Offset(cProj.x, cProj.y)
+        )
+    }
 
     val chalk = palette.chalkLine.copy(alpha = 0.90f)
     val lw = (cProj.scale * 0.012f).coerceIn(1.5f, 3.2f)
@@ -359,7 +423,8 @@ private fun DrawScope.drawCabinetRailsAndScoreBeads(
     cam: Camera3D,
     palette: BoardPalette,
     homeScore: Int,
-    awayScore: Int
+    awayScore: Int,
+    reflections: Boolean
 ) {
     val hl = BoardDimensions.PITCH_HALF_L
     val hw = BoardDimensions.PITCH_HALF_W
@@ -387,15 +452,23 @@ private fun DrawScope.drawCabinetRailsAndScoreBeads(
     )
     for (rail in topRails) {
         drawPath(rail, color = palette.frameTop)
-        drawPath(rail, color = palette.frameTopHighlight.copy(alpha = 0.50f), style = Stroke(width = 2.0f))
+        if (reflections) {
+            drawPath(rail, color = palette.frameTopHighlight.copy(alpha = 0.56f), style = Stroke(width = 2.2f))
+        }
     }
 
-    // Classic chrome & bead scorekeepers mounted on left (Home/Red) and right (Away/Blue) end rails!
-    drawScoreBeadRack(cam, x = -hl - 0.12f, score = homeScore, beadColor = palette.homePrimary, z = z + 0.045f)
-    drawScoreBeadRack(cam, x = hl + 0.12f, score = awayScore, beadColor = palette.awayPrimary, z = z + 0.045f)
+    drawScoreBeadRack(cam, x = -hl - 0.12f, score = homeScore, beadColor = palette.homePrimary, z = z + 0.045f, reflections = reflections)
+    drawScoreBeadRack(cam, x = hl + 0.12f, score = awayScore, beadColor = palette.awayPrimary, z = z + 0.045f, reflections = reflections)
 }
 
-private fun DrawScope.drawScoreBeadRack(cam: Camera3D, x: Float, score: Int, beadColor: Color, z: Float) {
+private fun DrawScope.drawScoreBeadRack(
+    cam: Camera3D,
+    x: Float,
+    score: Int,
+    beadColor: Color,
+    z: Float,
+    reflections: Boolean
+) {
     val y0 = -0.36f
     val y1 = 0.36f
     drawWorldLine(cam, Vec3(x, y0, z), Vec3(x, y1, z), Color(0xFFD0D6DE), 3.2f)
@@ -405,7 +478,9 @@ private fun DrawScope.drawScoreBeadRack(cam: Camera3D, x: Float, score: Int, bea
         val t = if (scored) i * 0.085f else (0.72f - (maxBeads - 1 - i) * 0.085f)
         val by = y0 + t
         drawWorldFilledCircle(cam, x, by, z + 0.008f, 0.036f, if (scored) beadColor else Color(0xFF282D34))
-        drawWorldFilledCircle(cam, x, by, z + 0.015f, 0.014f, Color.White.copy(alpha = 0.4f))
+        if (reflections) {
+            drawWorldFilledCircle(cam, x, by, z + 0.015f, 0.014f, Color.White.copy(alpha = 0.45f))
+        }
     }
 }
 
@@ -414,7 +489,9 @@ private fun DrawScope.drawChromeRodAndHandle(
     rod: FoosballRod,
     palette: BoardPalette,
     isActive: Boolean,
-    pulsePhase: Float
+    pulsePhase: Float,
+    shadowLevel: Int,
+    reflections: Boolean
 ) {
     val hw = BoardDimensions.PITCH_HALF_W + BoardDimensions.CABINET_RIM + 0.04f
     val z = BoardDimensions.ROD_HEIGHT_Z
@@ -429,13 +506,23 @@ private fun DrawScope.drawChromeRodAndHandle(
     val scale = cam.project(x, 0f, z).scale
     val rodW = (scale * BoardDimensions.ROD_RADIUS * 2.0f).coerceIn(3f, 8f)
 
-    // Subtle shadow line on turf directly under steel rod
-    drawWorldLine(cam, Vec3(x + 0.03f, -BoardDimensions.PITCH_HALF_W, 0.003f), Vec3(x + 0.03f, BoardDimensions.PITCH_HALF_W, 0.003f), Color.Black.copy(alpha = 0.20f), rodW * 0.7f)
+    // Shadow line on turf directly under steel rod
+    if (shadowLevel >= 1) {
+        drawWorldLine(
+            cam,
+            Vec3(x + 0.03f, -BoardDimensions.PITCH_HALF_W, 0.003f),
+            Vec3(x + 0.03f, BoardDimensions.PITCH_HALF_W, 0.003f),
+            Color.Black.copy(alpha = if (shadowLevel >= 2) 0.26f else 0.18f),
+            rodW * if (shadowLevel >= 2) 0.95f else 0.7f
+        )
+    }
 
     // Brushed chrome steel shaft
     drawLine(Color(0xFF3E454F), pA, pB, strokeWidth = rodW + 2f, cap = StrokeCap.Round)
     drawLine(Color(0xFFCBD2DB), pA, pB, strokeWidth = rodW, cap = StrokeCap.Round)
-    drawLine(Color.White.copy(alpha = 0.9f), pA, pB, strokeWidth = rodW * 0.30f, cap = StrokeCap.Round)
+    if (reflections) {
+        drawLine(Color.White.copy(alpha = 0.92f), pA, pB, strokeWidth = rodW * 0.32f, cap = StrokeCap.Round)
+    }
 
     // Chrome wall bearing bushings on top of rails
     val bearingR = 0.036f
@@ -450,7 +537,6 @@ private fun DrawScope.drawChromeRodAndHandle(
     drawLine(if (isActive) palette.accentGold else Color(0xFF15181C), gA, gB, strokeWidth = rodW * 2.55f, cap = StrokeCap.Round)
     drawLine(Color(0xFF282D34), gA, gB, strokeWidth = rodW * 2.0f, cap = StrokeCap.Round)
 
-    // Subtle pulsing gold highlight glow under the active controlled rod!
     if (isActive) {
         val alpha = 0.38f + 0.24f * sin(pulsePhase * 6f)
         drawWorldLine(cam, Vec3(x, -BoardDimensions.PITCH_HALF_W, 0.008f), Vec3(x, BoardDimensions.PITCH_HALF_W, 0.008f), palette.accentGold.copy(alpha = alpha), rodW * 1.8f)
@@ -463,7 +549,9 @@ private fun DrawScope.drawFoosballFigure3D(
     fy: Float,
     palette: BoardPalette,
     isActiveRod: Boolean,
-    pulsePhase: Float
+    pulsePhase: Float,
+    shadowLevel: Int,
+    reflections: Boolean
 ) {
     val primary = if (rod.team == Team.HOME) palette.homePrimary else palette.awayPrimary
     val light = if (rod.team == Team.HOME) palette.homeLight else palette.awayLight
@@ -474,13 +562,28 @@ private fun DrawScope.drawFoosballFigure3D(
     val zRod = BoardDimensions.ROD_HEIGHT_Z
     val swing = sin(rod.kickAngleRad) * attackDir
 
-    // Grounded contact shadow
+    // Grounded contact shadow (soft multi-layer on Quality, crisp on Balanced, light on Performance)
     val sh = cam.project(rx + swing * 0.05f + 0.025f, fy - 0.02f, 0.002f)
-    drawOval(
-        color = Color.Black.copy(alpha = 0.42f),
-        topLeft = Offset(sh.x - sh.scale * 0.05f, sh.y - sh.scale * 0.032f),
-        size = Size(sh.scale * 0.10f, sh.scale * 0.064f)
-    )
+    if (shadowLevel >= 2) {
+        drawOval(
+            color = Color.Black.copy(alpha = 0.18f),
+            topLeft = Offset(sh.x - sh.scale * 0.068f, sh.y - sh.scale * 0.046f),
+            size = Size(sh.scale * 0.136f, sh.scale * 0.092f)
+        )
+    }
+    if (shadowLevel >= 1) {
+        drawOval(
+            color = Color.Black.copy(alpha = 0.40f),
+            topLeft = Offset(sh.x - sh.scale * 0.05f, sh.y - sh.scale * 0.032f),
+            size = Size(sh.scale * 0.10f, sh.scale * 0.064f)
+        )
+    } else {
+        drawOval(
+            color = Color.Black.copy(alpha = 0.25f),
+            topLeft = Offset(sh.x - sh.scale * 0.04f, sh.y - sh.scale * 0.025f),
+            size = Size(sh.scale * 0.08f, sh.scale * 0.05f)
+        )
+    }
 
     if (isActiveRod) {
         val pulse = 1f + sin(pulsePhase * 6f) * 0.10f
@@ -505,7 +608,9 @@ private fun DrawScope.drawFoosballFigure3D(
     val torsoTop = cam.projectOffset(rx - swing * 0.025f, fy, zRod + 0.075f)
     drawLine(dark, torsoBot, torsoTop, strokeWidth = legW * 1.38f, cap = StrokeCap.Round)
     drawLine(primary, torsoBot, torsoTop, strokeWidth = legW * 1.22f, cap = StrokeCap.Round)
-    drawLine(light, torsoBot, torsoTop, strokeWidth = legW * 0.42f, cap = StrokeCap.Round)
+    if (reflections) {
+        drawLine(light, torsoBot, torsoTop, strokeWidth = legW * 0.42f, cap = StrokeCap.Round)
+    }
 
     // Rounded miniature head + hair cap
     val headPos = cam.project(rx - swing * 0.045f, fy, zRod + 0.125f)
@@ -563,8 +668,14 @@ private fun DrawScope.drawGoalCage3D(
 }
 
 private fun DrawScope.drawPawn3D(
-    cam: Camera3D, pawn: Pawn, palette: BoardPalette,
-    isSelected: Boolean, isActiveTurn: Boolean, pulsePhase: Float
+    cam: Camera3D,
+    pawn: Pawn,
+    palette: BoardPalette,
+    isSelected: Boolean,
+    isActiveTurn: Boolean,
+    pulsePhase: Float,
+    shadowLevel: Int,
+    reflections: Boolean
 ) {
     val primary = if (pawn.team == Team.HOME) palette.homePrimary else palette.awayPrimary
     val light = if (pawn.team == Team.HOME) palette.homeLight else palette.awayLight
@@ -574,7 +685,10 @@ private fun DrawScope.drawPawn3D(
 
     val sh = cam.project(pawn.x + 0.03f, pawn.y - 0.025f, 0f)
     val (srx, sry) = cam.ellipseRatioAt(pawn.x + 0.03f, pawn.y - 0.025f, 0f, r * 1.12f)
-    drawOval(Color.Black.copy(alpha = 0.45f), Offset(sh.x - srx, sh.y - sry), Size(srx * 2f, sry * 2f))
+    if (shadowLevel >= 2) {
+        drawOval(Color.Black.copy(alpha = 0.20f), Offset(sh.x - srx * 1.25f, sh.y - sry * 1.25f), Size(srx * 2.5f, sry * 2.5f))
+    }
+    drawOval(Color.Black.copy(alpha = if (shadowLevel == 0) 0.28f else 0.45f), Offset(sh.x - srx, sh.y - sry), Size(srx * 2f, sry * 2f))
 
     if (isActiveTurn || isSelected) {
         val pulse = 1.0f + sin(pulsePhase * 4.5f) * 0.08f
@@ -589,29 +703,43 @@ private fun DrawScope.drawPawn3D(
     }
     val topProj = cam.project(pawn.x, pawn.y, lift + h)
     val (trx, try_) = cam.ellipseRatioAt(pawn.x, pawn.y, lift + h, r * 0.78f)
-    drawOval(
-        brush = Brush.radialGradient(listOf(if (pawn.hitFlash > 0.1f) Color.White else light, primary, dark), Offset(topProj.x - trx * 0.3f, topProj.y - try_ * 0.3f), trx * 1.45f),
-        topLeft = Offset(topProj.x - trx, topProj.y - try_), size = Size(trx * 2f, try_ * 2f)
-    )
+    if (reflections) {
+        drawOval(
+            brush = Brush.radialGradient(listOf(if (pawn.hitFlash > 0.1f) Color.White else light, primary, dark), Offset(topProj.x - trx * 0.3f, topProj.y - try_ * 0.3f), trx * 1.45f),
+            topLeft = Offset(topProj.x - trx, topProj.y - try_), size = Size(trx * 2f, try_ * 2f)
+        )
+    } else {
+        drawOval(
+            color = if (pawn.hitFlash > 0.1f) Color.White else primary,
+            topLeft = Offset(topProj.x - trx, topProj.y - try_), size = Size(trx * 2f, try_ * 2f)
+        )
+    }
     drawWorldCircle(cam, pawn.x, pawn.y, lift + h + 0.002f, r * 0.64f, if (pawn.isGoalkeeper) palette.accentGold else Color.White.copy(alpha = 0.85f), 2f, 22)
     val ts = (topProj.scale * r * 0.96f).coerceIn(10f, 30f)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE; textSize = ts; textAlign = Paint.Align.CENTER; typeface = Typeface.create(Typeface.DEFAULT_BOLD, Typeface.BOLD) }
     drawContext.canvas.nativeCanvas.drawText(pawn.number.toString(), topProj.x, topProj.y + ts * 0.35f, paint)
 }
 
-private fun DrawScope.drawBall3D(cam: Camera3D, ball: Ball) {
+private fun DrawScope.drawBall3D(cam: Camera3D, ball: Ball, shadowLevel: Int, reflections: Boolean) {
     val r = ball.radius
     val hf = (ball.z / 0.45f).coerceIn(0f, 1.2f)
     val shProj = cam.project(ball.x + 0.025f + ball.z * 0.16f, ball.y - 0.022f - ball.z * 0.12f, 0.002f)
     val (srx, sry) = cam.ellipseRatioAt(ball.x, ball.y, 0.002f, r * (1f + hf * 0.4f))
+    if (shadowLevel >= 2) {
+        drawOval(Color.Black.copy(alpha = 0.20f), Offset(shProj.x - srx * 1.35f, shProj.y - sry * 1.35f), Size(srx * 2.7f, sry * 2.7f))
+    }
     drawOval(Color.Black.copy(alpha = (0.50f - hf * 0.25f).coerceIn(0.14f, 0.50f)), Offset(shProj.x - srx, shProj.y - sry), Size(srx * 2f, sry * 2f))
 
     val c = cam.project(ball.x, ball.y, ball.z + r)
     val sr = (c.scale * r).coerceAtLeast(5f)
-    drawCircle(
-        brush = Brush.radialGradient(listOf(Color.White, Color(0xFFF3F0E6), Color(0xFFBDB9AD), Color(0xFF5A5851)), Offset(c.x - sr * 0.32f, c.y - sr * 0.34f), sr * 1.4f),
-        radius = sr, center = Offset(c.x, c.y)
-    )
+    if (reflections) {
+        drawCircle(
+            brush = Brush.radialGradient(listOf(Color.White, Color(0xFFF3F0E6), Color(0xFFBDB9AD), Color(0xFF5A5851)), Offset(c.x - sr * 0.32f, c.y - sr * 0.34f), sr * 1.4f),
+            radius = sr, center = Offset(c.x, c.y)
+        )
+    } else {
+        drawCircle(color = Color(0xFFF2EFE5), radius = sr, center = Offset(c.x, c.y))
+    }
     val patches = listOf(Vec3(0f, 0f, 1f), Vec3(0f, 0f, -1f), Vec3(0.894f, 0f, 0.447f), Vec3(0.276f, 0.851f, 0.447f), Vec3(-0.724f, 0.526f, 0.447f), Vec3(-0.724f, -0.526f, 0.447f), Vec3(0.276f, -0.851f, 0.447f))
     val cxr = cos(ball.rotX); val sxr = sin(ball.rotX); val cyr = cos(ball.rotY); val syr = sin(ball.rotY)
     for (d in patches) {
@@ -628,8 +756,8 @@ private fun DrawScope.drawBall3D(cam: Camera3D, ball: Ball) {
     drawCircle(Color.Black.copy(alpha = 0.26f), radius = sr, center = Offset(c.x, c.y), style = Stroke(width = 1.4f))
 }
 
-private fun DrawScope.drawBallTrail(cam: Camera3D, ball: Ball, palette: BoardPalette) {
-    val tr = ball.trail
+private fun DrawScope.drawBallTrail(cam: Camera3D, ball: Ball, palette: BoardPalette, maxPoints: Int) {
+    val tr = if (ball.trail.size > maxPoints) ball.trail.takeLast(maxPoints) else ball.trail
     if (tr.size < 2) return
     for (i in 1 until tr.size) {
         val a = (i.toFloat() / tr.size) * 0.42f
@@ -664,8 +792,9 @@ private fun DrawScope.drawParticle3D(cam: Camera3D, pt: Particle) {
     }
 }
 
-private fun DrawScope.drawLightingPolish(w: Float, h: Float) {
-    drawRect(brush = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.04f), Color.Transparent), Offset(w * 0.22f, h * 0.14f), w * 0.85f))
+private fun DrawScope.drawLightingPolish(w: Float, h: Float, shadowLevel: Int) {
+    val alpha = if (shadowLevel >= 2) 0.06f else 0.035f
+    drawRect(brush = Brush.radialGradient(listOf(Color.White.copy(alpha = alpha), Color.Transparent), Offset(w * 0.22f, h * 0.14f), w * 0.88f))
 }
 
 private fun quadPath(cam: Camera3D, a: Vec3, b: Vec3, c: Vec3, d: Vec3): Path {

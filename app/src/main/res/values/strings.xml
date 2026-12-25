@@ -121,4 +121,16 @@
     <string name="cd_stadium_card">Preview stadium %1$s</string>
     <string name="cd_payout_info">Monetization and payout info</string>
     <string name="cd_coin_icon">Coins</string>
+    <string name="settings_tab_graphics">Graphics</string>
+    <string name="settings_tab_audio">Audio</string>
+    <string name="settings_tab_club">Club &amp; Play</string>
+    <string name="graphics_preset_title">Rendering Quality</string>
+    <string name="graphics_preset_hint">Adjusts shadows, reflections, particles, FPS cap, and render scale live.</string>
+    <string name="audio_master_volume">Master Volume</string>
+    <string name="audio_sfx_volume">Table Impacts (SFX)</string>
+    <string name="audio_whistle_volume">Whistle &amp; Fanfare</string>
+    <string name="audio_master_toggle">All Audio</string>
+    <string name="audio_sfx_toggle">Impact Sounds</string>
+    <string name="audio_whistle_toggle">Whistle &amp; Goal Cheer</string>
+    <string name="audio_test_button">Test Sound</string>
 </resources>

@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PlayArrow
@@ -58,6 +57,7 @@ import com.example.R
 import com.example.data.BoardMode
 import com.example.data.BoardTheme
 import com.example.data.GameMode
+import com.example.data.GraphicsQuality
 import com.example.data.MatchSnapshot
 import com.example.data.StadiumCatalog
 import com.example.data.StadiumSpec
@@ -78,6 +78,7 @@ fun HomeScreen(
     snapshot: MatchSnapshot,
     selectedTheme: BoardTheme,
     selectedBoardMode: BoardMode,
+    graphicsQuality: GraphicsQuality,
     equippedStadium: StadiumSpec,
     coins: Long,
     isSignedIn: Boolean,
@@ -91,7 +92,6 @@ fun HomeScreen(
     onPlayClick: (GameMode) -> Unit,
     onOpenOnlineLobby: () -> Unit,
     onOpenStadiums: () -> Unit,
-    onOpenStats: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -121,6 +121,7 @@ fun HomeScreen(
             localTeam = Team.HOME,
             canInteract = false,
             showTurnHalo = false,
+            graphicsQuality = graphicsQuality,
             onCameraUpdated = {},
             modifier = Modifier.fillMaxSize()
         )
@@ -270,11 +271,6 @@ fun HomeScreen(
                         }
                     }
 
-                    Surface(shape = CircleShape, color = CharcoalPanel.copy(alpha = 0.85f)) {
-                        IconButton(onClick = onOpenStats, modifier = Modifier.testTag("open_stats_button")) {
-                            Icon(Icons.Filled.EmojiEvents, contentDescription = stringResource(R.string.cd_stats), tint = BrassGold, modifier = Modifier.size(20.dp))
-                        }
-                    }
                     Surface(shape = CircleShape, color = CharcoalPanel.copy(alpha = 0.85f)) {
                         IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("open_settings_button")) {
                             Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.cd_settings), tint = IvoryChalk, modifier = Modifier.size(20.dp))

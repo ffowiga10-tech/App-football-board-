@@ -3,6 +3,7 @@ package com.example.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -15,7 +16,13 @@ class PreferencesRepository(private val context: Context) {
 
     private object Keys {
         val SOUND = booleanPreferencesKey("sound_enabled")
+        val SFX_ENABLED = booleanPreferencesKey("sfx_enabled")
+        val WHISTLE_ENABLED = booleanPreferencesKey("whistle_enabled")
+        val MASTER_VOLUME = floatPreferencesKey("master_volume")
+        val SFX_VOLUME = floatPreferencesKey("sfx_volume")
+        val WHISTLE_VOLUME = floatPreferencesKey("whistle_volume")
         val HAPTICS = booleanPreferencesKey("haptics_enabled")
+        val GRAPHICS_QUALITY = stringPreferencesKey("graphics_quality")
         val CAMERA = stringPreferencesKey("camera_preset")
         val BOARD_THEME = stringPreferencesKey("board_theme")
         val BOARD_MODE = stringPreferencesKey("board_mode")
@@ -34,7 +41,15 @@ class PreferencesRepository(private val context: Context) {
     val preferencesFlow: Flow<UserPreferences> = context.pitchDataStore.data.map { prefs ->
         UserPreferences(
             soundEnabled = prefs[Keys.SOUND] ?: true,
+            sfxEnabled = prefs[Keys.SFX_ENABLED] ?: true,
+            whistleEnabled = prefs[Keys.WHISTLE_ENABLED] ?: true,
+            masterVolume = (prefs[Keys.MASTER_VOLUME] ?: 0.85f).coerceIn(0f, 1f),
+            sfxVolume = (prefs[Keys.SFX_VOLUME] ?: 0.90f).coerceIn(0f, 1f),
+            whistleVolume = (prefs[Keys.WHISTLE_VOLUME] ?: 0.75f).coerceIn(0f, 1f),
             hapticsEnabled = prefs[Keys.HAPTICS] ?: true,
+            graphicsQuality = prefs[Keys.GRAPHICS_QUALITY]?.let { name ->
+                GraphicsQuality.entries.firstOrNull { it.name == name }
+            } ?: GraphicsQuality.BALANCED,
             cameraPreset = prefs[Keys.CAMERA]?.let { name ->
                 CameraPreset.entries.firstOrNull { it.name == name }
             } ?: CameraPreset.BROADCAST,
@@ -69,6 +84,30 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setSoundEnabled(enabled: Boolean) {
         context.pitchDataStore.edit { it[Keys.SOUND] = enabled }
+    }
+
+    suspend fun setSfxEnabled(enabled: Boolean) {
+        context.pitchDataStore.edit { it[Keys.SFX_ENABLED] = enabled }
+    }
+
+    suspend fun setWhistleEnabled(enabled: Boolean) {
+        context.pitchDataStore.edit { it[Keys.WHISTLE_ENABLED] = enabled }
+    }
+
+    suspend fun setMasterVolume(volume: Float) {
+        context.pitchDataStore.edit { it[Keys.MASTER_VOLUME] = volume.coerceIn(0f, 1f) }
+    }
+
+    suspend fun setSfxVolume(volume: Float) {
+        context.pitchDataStore.edit { it[Keys.SFX_VOLUME] = volume.coerceIn(0f, 1f) }
+    }
+
+    suspend fun setWhistleVolume(volume: Float) {
+        context.pitchDataStore.edit { it[Keys.WHISTLE_VOLUME] = volume.coerceIn(0f, 1f) }
+    }
+
+    suspend fun setGraphicsQuality(quality: GraphicsQuality) {
+        context.pitchDataStore.edit { it[Keys.GRAPHICS_QUALITY] = quality.name }
     }
 
     suspend fun setHapticsEnabled(enabled: Boolean) {

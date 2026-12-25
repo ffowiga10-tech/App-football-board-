@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -68,6 +69,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.BoardMode
 import com.example.data.BoardTheme
+import com.example.data.GraphicsQuality
 import com.example.data.MatchSnapshot
 import com.example.data.StadiumCatalog
 import com.example.data.StadiumSpec
@@ -96,6 +98,7 @@ fun OnlineLobbyScreen(
     snapshot: MatchSnapshot,
     selectedTheme: BoardTheme,
     selectedBoardMode: BoardMode,
+    graphicsQuality: GraphicsQuality,
     equippedStadium: StadiumSpec,
     coins: Long,
     tiltDeg: Float,
@@ -117,6 +120,7 @@ fun OnlineLobbyScreen(
     onJoinRoom: (String) -> Unit,
     onCancelWaiting: () -> Unit,
     onClearError: () -> Unit,
+    onOpenSettings: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -148,6 +152,7 @@ fun OnlineLobbyScreen(
             localTeam = Team.HOME,
             canInteract = false,
             showTurnHalo = false,
+            graphicsQuality = graphicsQuality,
             onCameraUpdated = {},
             modifier = Modifier.fillMaxSize()
         )
@@ -265,6 +270,11 @@ fun OnlineLobbyScreen(
                                     Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = stringResource(R.string.sign_out), tint = MutedSage, modifier = Modifier.size(18.dp))
                                 }
                             }
+                        }
+                    }
+                    Surface(shape = CircleShape, color = CharcoalPanel.copy(alpha = 0.88f)) {
+                        IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("online_settings_button")) {
+                            Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.cd_settings), tint = IvoryChalk, modifier = Modifier.size(20.dp))
                         }
                     }
                 }

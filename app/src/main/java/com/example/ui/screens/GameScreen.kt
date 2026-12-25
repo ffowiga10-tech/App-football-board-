@@ -25,9 +25,11 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -57,6 +59,7 @@ import com.example.data.BoardMode
 import com.example.data.CameraPreset
 import com.example.data.FloatingEmoji
 import com.example.data.GameMode
+import com.example.data.GraphicsQuality
 import com.example.data.MatchConfig
 import com.example.data.MatchPhase
 import com.example.data.MatchSnapshot
@@ -87,6 +90,7 @@ import com.example.ui.theme.OnBrassGold
 fun GameScreen(
     snapshot: MatchSnapshot,
     config: MatchConfig,
+    graphicsQuality: GraphicsQuality,
     equippedStadium: StadiumSpec,
     earnedCoinThisMatch: Boolean,
     localTeam: Team,
@@ -114,6 +118,7 @@ fun GameScreen(
     onToggleChat: (Boolean) -> Unit,
     onSendMessage: (String) -> Unit,
     onTogglePause: () -> Unit,
+    onOpenSettings: () -> Unit,
     onRematch: () -> Unit,
     onReturnHome: () -> Unit,
     modifier: Modifier = Modifier
@@ -175,6 +180,7 @@ fun GameScreen(
             showTurnHalo = snapshot.boardMode == BoardMode.FLICK &&
                 snapshot.phase == MatchPhase.READY &&
                 !(config.mode == GameMode.VS_AI && snapshot.activeTeam == Team.AWAY),
+            graphicsQuality = graphicsQuality,
             onCameraUpdated = { latestCamera = it },
             modifier = Modifier
                 .fillMaxSize()
@@ -244,12 +250,27 @@ fun GameScreen(
                 onPauseClick = onTogglePause
             )
 
-            EmojiReactionBar(
-                unreadChatCount = unreadChatCount,
-                onEmojiTap = onEmojiTap,
-                onToggleChat = { onToggleChat(!chatDrawerOpen) },
-                showChatButton = isOnline
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                EmojiReactionBar(
+                    unreadChatCount = unreadChatCount,
+                    onEmojiTap = onEmojiTap,
+                    onToggleChat = { onToggleChat(!chatDrawerOpen) },
+                    showChatButton = isOnline
+                )
+                Surface(shape = CircleShape, color = CharcoalPanel.copy(alpha = 0.88f)) {
+                    IconButton(onClick = onOpenSettings, modifier = Modifier.testTag("game_settings_button")) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = stringResource(R.string.cd_settings),
+                            tint = IvoryChalk,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
         }
 
         // Turn hint badge (shown only in Flick Disc mode)

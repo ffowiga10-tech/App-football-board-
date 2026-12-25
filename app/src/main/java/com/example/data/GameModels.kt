@@ -65,6 +65,52 @@ enum class CameraPreset(val label: String, val tiltDeg: Float, val yawDeg: Float
     OVERHEAD("Overhead", 76f, 0f, 0.96f)
 }
 
+enum class GraphicsQuality(
+    val label: String,
+    val tagline: String,
+    val shadowLevel: Int, // 2 = soft multi-layer, 1 = standard, 0 = fast minimal
+    val reflectionsEnabled: Boolean,
+    val particleScale: Float,
+    val maxTrailPoints: Int,
+    val targetFps: Int,
+    val renderScale: Float,
+    val specBadge: String
+) {
+    QUALITY(
+        label = "Quality",
+        tagline = "Soft shadows, glossy reflections, full particles",
+        shadowLevel = 2,
+        reflectionsEnabled = true,
+        particleScale = 1.0f,
+        maxTrailPoints = 14,
+        targetFps = 60,
+        renderScale = 1.0f,
+        specBadge = "60 FPS • 100%"
+    ),
+    BALANCED(
+        label = "Balanced",
+        tagline = "Crisp visuals with smooth battery balance",
+        shadowLevel = 1,
+        reflectionsEnabled = true,
+        particleScale = 0.65f,
+        maxTrailPoints = 8,
+        targetFps = 60,
+        renderScale = 0.90f,
+        specBadge = "60 FPS • 90%"
+    ),
+    PERFORMANCE(
+        label = "Performance",
+        tagline = "Fast shadows, matte finish, max battery savings",
+        shadowLevel = 0,
+        reflectionsEnabled = false,
+        particleScale = 0.3f,
+        maxTrailPoints = 4,
+        targetFps = 30,
+        renderScale = 0.75f,
+        specBadge = "30 FPS • 75%"
+    )
+}
+
 enum class AppScreen {
     HOME,
     ONLINE_LOBBY,
@@ -204,7 +250,13 @@ data class ClubStats(
 
 data class UserPreferences(
     val soundEnabled: Boolean = true,
+    val sfxEnabled: Boolean = true,
+    val whistleEnabled: Boolean = true,
+    val masterVolume: Float = 0.85f,
+    val sfxVolume: Float = 0.90f,
+    val whistleVolume: Float = 0.75f,
     val hapticsEnabled: Boolean = true,
+    val graphicsQuality: GraphicsQuality = GraphicsQuality.BALANCED,
     val cameraPreset: CameraPreset = CameraPreset.BROADCAST,
     val boardTheme: BoardTheme = BoardTheme.CLASSIC,
     val boardMode: BoardMode = BoardMode.FOOSBALL,
